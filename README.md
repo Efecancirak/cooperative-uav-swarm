@@ -26,37 +26,38 @@ Bir İHA (UAV) grubunun geniş bir araziyi taraması ve önceden belirlenmiş g�
 
 ## 3. Kullanılacak Yöntemler ve Algoritmalar
 
-- **Görev dağıtımı:** Auction tabanlı yöntemler / CBBA (Consensus-Based Bundle Algorithm)
-- **Formasyon kontrolü:** Consensus tabanlı formasyon kontrolü, lider-takipçi yaklaşımı
-- **Çarpışma önleme:** Yapay potansiyel alanlar / ayrılma (separation) kuralı
-- **İletişim modeli:** Menzil tabanlı iletişim grafiği, mesaj gecikmesi ve kaybı
-- **Hata toleransı:** Araç kaybında görevlerin yeniden dağıtılması
+- **Görev dağıtımı:** Auction tabanlı yöntemler / CBBA (Consensus-Based Bundle Algorithm) ve karşılaştırma için Merkezi (Centralized) mimari
+- **Formasyon kontrolü:** Consensus tabanlı formasyon kontrolü (V, çizgi, daire), lider-takipçi yaklaşımı
+- **Çarpışma önleme:** Yapay potansiyel alanlar (APF) / ayrılma (separation) kuralı
+- **İletişim modeli:** Menzil tabanlı iletişim grafiği (NetworkX), mesaj gecikmesi ve kaybı
+- **Hata toleransı:** Araç veya lider kaybında görevlerin serbest bırakılıp kalan İHA'lara yeniden dağıtılması
 
 ## 4. Yöntem Seçim Gerekçeleri ve Alternatifler
 
-_(Merkezi ve dağıtık yaklaşımların karşılaştırılması, neden bu yöntemlerin seçildiği buraya yazılacak.)_
+Merkezi yaklaşımda tüm İHA'lar tek bir koordinatöre bağımlıdır; koordinatörün devre dışı kalması tek hata noktası (Single Point of Failure) oluşturarak yeni görev atamalarını durdurur ve deneylerimizde kapsama oranını %58.3'te kilitler. Dağıtık CBBA/Auction görev paylaşımı ve consensus tabanlı formasyon kontrolü yalnızca yerel komşu iletişimi gerektirdiği için hem iletişim yükünü %43 azaltır hem de lider veya çoklu araç kaybında %100 görev tamamlanma oranı sağlar. Çarpışma önleme için yüksek hesaplama maliyetli optimizasyon yöntemleri (MPC, RRT*) yerine gerçek zamanlı tepki veren Yapay Potansiyel Alanlar (APF) ayrılma kuralı tercih edilmiştir. Ayrıntılı karşılaştırma tablosu ve matematiksel model `docs/report.md` dosyasındadır.
 
 ## 5. Sistem Mimarisi ve Çalışma Akışı
 
-_(Mimari diyagram `docs/` klasörüne eklenecek.)_
+Detaylı sistem mimarisi diyagramı (Mermaid) ve modül açıklamaları `docs/report.md` dosyasına eklenmiştir.
 
 ```
-Algılama/Durum  →  İletişim (komşular)  →  Görev Dağıtımı  →  Formasyon + Çarpışma Önleme  →  Hareket
+Algılama/Durum (uav.py) → İletişim (communication.py) → Görev Dağıtımı (task_allocation.py) → Formasyon + Çarpışma Önleme (formation.py) → Hareket & Metrikler (simulator.py)
 ```
 
 ## 6. Geliştirme Araçları / Simülasyon Ortamı
 
 - Python 3.10+
-- NumPy, Matplotlib (3B noktasal model simülasyonu)
+- NumPy, Matplotlib, NetworkX (3B noktasal model simülasyonu ve iletişim grafiği)
 - (Opsiyonel) gym-pybullet-drones — fizik tabanlı 3B doğrulama
 
 ## 7. Kurulum ve Çalıştırma
 
 ```bash
-git clone <repo-url>
+git clone [https://github.com/Efecancirak/cooperative-uav-swarm.git](https://github.com/Efecancirak/cooperative-uav-swarm.git)
 cd cooperative-uav-swarm
 pip install -r requirements.txt
-python simulation/run.py
+python simulation/run.py           # Canlı 3B simülasyon (lider arızası senaryosu dahil)
+python simulation/experiments.py   # 5 deneyi otomatik çalıştırır, results/ altına grafik ve CSV üretir
 ```
 
 ## 8. Testler, Deneyler ve Metrikler
@@ -64,20 +65,21 @@ python simulation/run.py
 | Deney | Değişken | Metrikler |
 |---|---|---|
 | Ölçeklenebilirlik | İHA sayısı (3, 5, 10, 20) | Görev süresi, mesaj sayısı |
-| Formasyon vs. hızlı tarama | Tarama modu | Kapsama oranı, süre |
+| Formasyon vs. hızlı tarama | Tarama modu | Kapsama oranı, süre, formasyon hatası |
 | Merkezi vs. dağıtık | Kontrol mimarisi | İletişim yükü, hata toleransı |
-| Araç / lider kaybı | Arıza zamanı | Görev tamamlanma oranı |
+| Araç / lider kaybı | Arıza zamanı ve çoklu arıza | Görev tamamlanma oranı, süre |
 | İletişim kopması / gecikme | Menzil, gecikme, kayıp oranı | Formasyon hatası, kapsama |
 
 Metrikler: alan kapsama oranı, görev tamamlanma süresi, formasyon hatası, minimum araçlar arası mesafe / çarpışma sayısı, mesaj sayısı.
 
-_(Sonuç grafikleri `results/` klasörüne eklenecek.)_
+5 deneyin tamamına ait sonuç grafikleri (`exp1_scalability.png` – `exp5_comm_degradation.png`) ve özet veri tablosu (`experiment_summary.csv`) `results/` klasörüne, sayısal analizler ise `docs/report.md` dosyasına eklenmiştir.
 
 ## 9. Yol Haritası ve İlerleme Günlüğü
 
 | Tarih | Yapılan Çalışma | Mevcut Durum / Sorun | Sonraki Adım |
 |---|---|---|---|
-| 2026-11-__ | Repository oluşturuldu, konu seçildi | — | Temel simülasyon iskeleti |
+| 2026-11-22 | Repository oluşturuldu, konu seçildi | — | Temel simülasyon iskeleti |
+| 2026-12-19 | 3B simülasyon, Merkezi/CBBA görev dağıtımı, Consensus formasyon, APF çarpışma önleme, 5 deney grafiği ve proje raporu tamamlandı | — | CV'lerin eklenmesi ve sunum hazırlığı |
 
 ## 10. Kaynaklar
 
@@ -91,10 +93,10 @@ _(Ayrıntılı kaynaklar `references/` klasöründe.)_
 
 ```
 README.md        Proje tanıtımı ve takip
-src/             Kaynak kodlar
-simulation/      Çalışan simülasyon
-docs/            Rapor ve diyagramlar
-results/         Test çıktıları
+src/             Kaynak kodlar (uav, communication, task_allocation, formation, simulator)
+simulation/      Çalışan 3B simülasyon (run.py) ve otomatik deneyler (experiments.py)
+docs/            Proje raporu ve mimari diyagram (report.md)
+results/         5 deney grafiği (.png) ve özet tablo (experiment_summary.csv)
 cv/              Tüm grup üyelerinin CV'leri
 requirements.txt Yazılım bağımlılıkları
 assets/          Görseller ve veri kaynakları
