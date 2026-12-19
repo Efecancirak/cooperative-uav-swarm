@@ -1,0 +1,20 @@
+experiment,steps,time_s,completed_tasks,total_tasks,coverage_pct,active_uavs,total_uavs,min_dist_m,collisions,avg_formation_error_m,last_formation_error_m,messages,done
+Exp1_Scalability_N=3,75,18.75,15,15,100.0,3,3,5.34,0,28.15,53.62,220,True
+Exp1_Scalability_N=5,72,18.0,15,15,100.0,5,5,5.06,0,23.57,38.72,784,True
+Exp1_Scalability_N=10,54,13.5,15,15,100.0,10,10,4.81,0,30.9,31.06,2421,True
+Exp1_Scalability_N=20,53,13.25,15,15,100.0,20,20,4.46,0,77.05,86.19,8157,True
+Exp2_Mode_fast_scan,79,19.75,12,12,100.0,6,6,4.28,0,29.71,45.13,1171,True
+Exp2_Mode_formation,151,37.75,12,12,100.0,6,6,0.53,1,0.81,0.0,2280,True
+Exp3_centralized_ok,79,19.75,12,12,100.0,6,6,4.28,0,29.71,45.13,2060,True
+Exp3_distributed_ok,79,19.75,12,12,100.0,6,6,4.28,0,29.71,45.13,1171,True
+Exp3_centralized_fail,350,87.5,7,12,58.3,5,6,5.41,0,35.11,36.34,3616,True
+Exp3_distributed_fail,78,19.5,12,12,100.0,5,6,5.35,0,27.44,33.07,918,True
+Exp4_Fault_Arıza Yok,79,19.75,12,12,100.0,6,6,4.28,0,29.71,45.13,1171,True
+Exp4_Fault_Lider Arızası_(Adım 25),78,19.5,12,12,100.0,5,6,5.35,0,27.44,33.07,918,True
+Exp4_Fault_Lider Arızası_(Adım 70),79,19.75,12,12,100.0,5,6,4.28,0,28.49,36.42,1151,True
+Exp4_Fault_Çoklu Arıza_(U0+U1),66,16.5,12,12,100.0,4,6,5.35,0,30.24,45.14,747,True
+Exp5_Comm_İdeal,151,37.75,12,12,100.0,6,6,0.53,1,0.81,0.0,2280,True
+Exp5_Comm_Kısa Menzil,150,37.5,12,12,100.0,6,6,0.53,1,0.92,0.0,1403,True
+Exp5_Comm_Paket Kaybı,151,37.75,12,12,100.0,6,6,0.53,1,0.86,0.0,2280,True
+Exp5_Comm_Gecikme,350,87.5,10,12,83.3,6,6,0.53,1,0.41,0.0,5265,True
+Exp5_Comm_Ağır Bozulma,350,87.5,10,12,83.3,6,6,0.51,1,0.78,0.1,3939,True
