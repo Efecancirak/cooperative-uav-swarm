@@ -24,17 +24,17 @@ Bir İHA (UAV) grubunun geniş bir araziyi taraması ve önceden belirlenmiş g�
 - İP4 — Simülasyon ortamı ve görselleştirme
 - İP5 — Deneyler, metrikler ve rapor
 
-## 3. Kullanılacak Yöntemler ve Algoritmalar
+## 3. Kullanılan Yöntemler ve Algoritmalar
 
-- **Görev dağıtımı:** Auction tabanlı yöntemler / CBBA (Consensus-Based Bundle Algorithm) ve karşılaştırma için Merkezi (Centralized) mimari
-- **Formasyon kontrolü:** Consensus tabanlı formasyon kontrolü (V, çizgi, daire), lider-takipçi yaklaşımı
-- **Çarpışma önleme:** Yapay potansiyel alanlar (APF) / ayrılma (separation) kuralı
-- **İletişim modeli:** Menzil tabanlı iletişim grafiği (NetworkX), mesaj gecikmesi ve kaybı
-- **Hata toleransı:** Araç veya lider kaybında görevlerin serbest bırakılıp kalan İHA'lara yeniden dağıtılması
+- **Görev dağıtımı:** Dağıtık CBBA (tek görevli sürüm, CBAA). Her İHA kendi bilgi tablosunu tutar ve yalnızca iletişim menzilindeki komşularıyla mesajlaşır. Uzun süre haber alınamayan İHA'nın görevi zaman aşımıyla serbest bırakılır. Karşılaştırma için merkezi mimari: komutlar yalnızca merkeze ulaşabilen İHA'lara gider.
+- **Formasyon kontrolü:** Consensus tabanlı formasyon kontrolü (V, çizgi, daire). İHA'lar formasyondaki yerlerine Macar algoritmasıyla, rotaları kesişmeyecek şekilde atanır.
+- **Çarpışma önleme:** Yapay potansiyel alanlar (APF) / ayrılma (separation) kuralı.
+- **İletişim modeli:** Menzil tabanlı iletişim grafiği (NetworkX), paket kaybı, mesaj gecikmesi ve alt grup kopması.
+- **Hata toleransı:** Araç veya lider kaybında görevlerin kalan İHA'lara yeniden ihale edilmesi.
 
 ## 4. Yöntem Seçim Gerekçeleri ve Alternatifler
 
-Merkezi yaklaşımda tüm İHA'lar tek bir koordinatöre bağımlıdır; koordinatörün devre dışı kalması tek hata noktası (Single Point of Failure) oluşturarak yeni görev atamalarını durdurur ve deneylerimizde kapsama oranını %58.3'te kilitler. Dağıtık CBBA/Auction görev paylaşımı ve consensus tabanlı formasyon kontrolü yalnızca yerel komşu iletişimi gerektirdiği için hem iletişim yükünü %43 azaltır hem de lider veya çoklu araç kaybında %100 görev tamamlanma oranı sağlar. Çarpışma önleme için yüksek hesaplama maliyetli optimizasyon yöntemleri (MPC, RRT*) yerine gerçek zamanlı tepki veren Yapay Potansiyel Alanlar (APF) ayrılma kuralı tercih edilmiştir. Ayrıntılı karşılaştırma tablosu ve matematiksel model `docs/report.md` dosyasındadır.
+Merkezi yaklaşımda tüm İHA'lar tek bir koordinatöre bağımlıdır. Koordinatörün devre dışı kalması tek hata noktası (Single Point of Failure) oluşturur: deneylerimizde lider arızasında 10 koşunun hiçbirinde görevler bitmemiş, kapsama ortalama %65'te kalmıştır. Dağıtık CBBA ise aynı arızada her koşuda %100 görev tamamlama sağlamıştır. Bu dayanıklılığın bedeli de ölçülmüştür: dağıtık mimari arızasız durumda yaklaşık %43 daha fazla mesaj üretir, iletişimden kopan alt gruplar ise bazı görevleri iki kez yapabilir. Merkezi mimaride kopan grup komut alamayıp boşta bekler. Çarpışma önleme için yüksek hesaplama maliyetli optimizasyon yöntemleri (MPC, RRT*) yerine gerçek zamanlı tepki veren APF ayrılma kuralı tercih edilmiş, formasyon geçişlerindeki çarpışma riski Macar algoritmasıyla yapılan yer atamasıyla giderilmiştir. Ayrıntılı karşılaştırma, matematiksel model ve teorik tartışma `docs/report.md` dosyasındadır.
 
 ## 5. Sistem Mimarisi ve Çalışma Akışı
 
@@ -53,41 +53,46 @@ Algılama/Durum (uav.py) → İletişim (communication.py) → Görev Dağıtım
 ## 7. Kurulum ve Çalıştırma
 
 ```bash
-git clone [https://github.com/Efecancirak/cooperative-uav-swarm.git](https://github.com/Efecancirak/cooperative-uav-swarm.git)
+git clone https://github.com/Efecancirak/cooperative-uav-swarm.git
 cd cooperative-uav-swarm
 pip install -r requirements.txt
 python simulation/run.py           # Canlı 3B simülasyon (lider arızası senaryosu dahil)
-python simulation/experiments.py   # 5 deneyi otomatik çalıştırır, results/ altına grafik ve CSV üretir
+python simulation/experiments.py   # 6 deneyi 10'ar tekrarla çalıştırır, results/ altına grafik ve CSV üretir (~15 s)
 ```
 
 ## 8. Testler, Deneyler ve Metrikler
 
-| Deney | Değişken | Metrikler |
-|---|---|---|
-| Ölçeklenebilirlik | İHA sayısı (3, 5, 10, 20) | Görev süresi, mesaj sayısı |
-| Formasyon vs. hızlı tarama | Tarama modu | Kapsama oranı, süre, formasyon hatası |
-| Merkezi vs. dağıtık | Kontrol mimarisi | İletişim yükü, hata toleransı |
-| Araç / lider kaybı | Arıza zamanı ve çoklu arıza | Görev tamamlanma oranı, süre |
-| İletişim kopması / gecikme | Menzil, gecikme, kayıp oranı | Formasyon hatası, kapsama |
+Her senaryo 10 farklı rastgele görev yerleşimiyle çalıştırılır; grafiklerde ortalama ± standart sapma gösterilir.
 
-Metrikler: alan kapsama oranı, görev tamamlanma süresi, formasyon hatası, minimum araçlar arası mesafe / çarpışma sayısı, mesaj sayısı.
+| Deney | Değişken | Metrikler | Öne çıkan sonuç |
+|---|---|---|---|
+| 1. Ölçeklenebilirlik | İHA sayısı (3, 5, 10, 20) | Görev süresi, mesaj sayısı | 3 → 20 İHA: süre 20.3 → 10.7 s; mesaj ≈ N^1.8 artar |
+| 2. Formasyon vs. hızlı tarama | Tarama modu | Süre, kapsama, formasyon hatası | Hızlı tarama 2.1 kat hızlı; formasyon hatası 0.27 m |
+| 3. Merkezi vs. dağıtık | Kontrol mimarisi, lider arızası | Kapsama, süre, mesaj | Lider arızasında merkezi %65, dağıtık %100 |
+| 4. Araç / lider kaybı | Arıza zamanı, çoklu arıza | Görev tamamlanma oranı, süre | Tüm senaryolarda %100; çoklu arızada süre +%10 |
+| 5. İletişim bozulması | Menzil, paket kaybı, gecikme | Formasyon hatası, süre, kapsama | Kayıp/menzil etkisiz; 2 s gecikme süreyi 2.5 katına çıkarır |
+| 6. Alt grup kopması | Kopma süresi, mimari | Süre, boşa ziyaret, boşta bekleme | Dağıtık zamanı, merkezi işi korur |
 
-5 deneyin tamamına ait sonuç grafikleri (`exp1_scalability.png` – `exp5_comm_degradation.png`) ve özet veri tablosu (`experiment_summary.csv`) `results/` klasörüne, sayısal analizler ise `docs/report.md` dosyasına eklenmiştir.
+Metrikler: alan kapsama oranı, tam başarı oranı, görev süresi, formasyon hatası, en küçük İHA arası mesafe ve çarpışma sayısı, mesaj sayısı, boşa ziyaret, boşta bekleme. 270 koşunun hiçbirinde çarpışma yaşanmamıştır.
+
+6 deneyin sonuç grafikleri (`exp1_scalability.png` – `exp6_partition.png`) ve özet veri tablosu (`experiment_summary.csv`) `results/` klasörüne, sayısal analizler ise `docs/report.md` dosyasına eklenmiştir.
 
 ## 9. Yol Haritası ve İlerleme Günlüğü
 
 | Tarih | Yapılan Çalışma | Mevcut Durum / Sorun | Sonraki Adım |
 |---|---|---|---|
 | 2026-11-22 | Repository oluşturuldu, konu seçildi | — | Temel simülasyon iskeleti |
-| 2026-12-19 | 3B simülasyon, Merkezi/CBBA görev dağıtımı, Consensus formasyon, APF çarpışma önleme, 5 deney grafiği ve proje raporu tamamlandı | — | CV'lerin eklenmesi ve sunum hazırlığı |
+| 2026-12-19 | 3B simülasyon, Merkezi/CBBA görev dağıtımı, Consensus formasyon, APF çarpışma önleme, 5 deney grafiği ve proje raporu tamamlandı | Formasyon modunda çarpışma; CBBA ortak listeden global bilgi kullanıyor | Gerçek dağıtık CBBA ve formasyon düzeltmesi |
+| 2026-12-21 | Gerçek dağıtık CBBA (yerel bilgi tablosu, komşu mesajlaşması, zaman aşımıyla arıza tespiti); Macar algoritmasıyla formasyon yer ataması (çarpışma 0); alt grup kopması senaryosu (Deney 6); merkezi mimaride menzil kısıtı; tüm deneyler 10 tekrarla; rapor güncellendi | Gecikme formasyonu belirgin şekilde yavaşlatıyor | CV'lerin eklenmesi ve sunum hazırlığı |
 
 ## 10. Kaynaklar
 
-_(Ayrıntılı kaynaklar `references/` klasöründe.)_
-
 1. Olfati-Saber, R., Fax, J. A., Murray, R. M. — "Consensus and Cooperation in Networked Multi-Agent Systems", Proceedings of the IEEE, 2007.
-2. Choi, H.-L., Brunet, L., How, J. P. — "Consensus-Based Decentralized Auctions for Robust Task Allocation", IEEE Transactions on Robotics, 2009.
-3. Reynolds, C. W. — "Flocks, Herds, and Schools: A Distributed Behavioral Model", SIGGRAPH, 1987.
+2. Olfati-Saber, R., Murray, R. M. — "Consensus Problems in Networks of Agents with Switching Topology and Time-Delays", IEEE Transactions on Automatic Control, 2004.
+3. Jadbabaie, A., Lin, J., Morse, A. S. — "Coordination of Groups of Mobile Autonomous Agents Using Nearest Neighbor Rules", IEEE Transactions on Automatic Control, 2003.
+4. Choi, H.-L., Brunet, L., How, J. P. — "Consensus-Based Decentralized Auctions for Robust Task Allocation", IEEE Transactions on Robotics, 2009.
+5. Kuhn, H. W. — "The Hungarian Method for the Assignment Problem", Naval Research Logistics Quarterly, 1955.
+6. Reynolds, C. W. — "Flocks, Herds, and Schools: A Distributed Behavioral Model", SIGGRAPH, 1987.
 
 ## Klasör Düzeni
 
@@ -96,7 +101,7 @@ README.md        Proje tanıtımı ve takip
 src/             Kaynak kodlar (uav, communication, task_allocation, formation, simulator)
 simulation/      Çalışan 3B simülasyon (run.py) ve otomatik deneyler (experiments.py)
 docs/            Proje raporu ve mimari diyagram (report.md)
-results/         5 deney grafiği (.png) ve özet tablo (experiment_summary.csv)
+results/         6 deney grafiği (.png) ve özet tablo (experiment_summary.csv)
 cv/              Tüm grup üyelerinin CV'leri
 requirements.txt Yazılım bağımlılıkları
 assets/          Görseller ve veri kaynakları

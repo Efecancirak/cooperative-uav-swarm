@@ -9,143 +9,286 @@
 
 Bu projede, geniş bir 3B arazi üzerindeki önceden tanımlanmış gözlem noktalarını tarayan çoklu İHA (UAV) sürüsünün otonom koordinasyonu ele alınmıştır. Sistemin temel gereksinimleri şunlardır:
 
-1. **Dağıtık Görev Paylaşımı:** Gözlem noktalarının tek bir merkeze bağımlı olmadan İHA'lar arasında çatışmasız paylaşılması.
+1. **Dağıtık Görev Paylaşımı:** Gözlem noktalarının tek bir merkeze bağımlı olmadan, yalnızca komşular arası mesajlaşmayla İHA'lar arasında paylaşılması.
 2. **Formasyon Kontrolü:** Sürünün belirli bir geometrik düzeni (V, çizgi, daire) komşu etkileşimleriyle koruyarak hareket etmesi.
 3. **Çarpışma Önleme:** İHA'lar arasında güvenli minimum mesafenin korunması.
-4. **İletişim Kısıtları Altında Dayanıklılık:** Sınırlı iletişim menzili, paket kaybı ve mesaj gecikmesi altında görevin sürdürülebilmesi.
+4. **İletişim Kısıtları Altında Dayanıklılık:** Sınırlı iletişim menzili, paket kaybı, mesaj gecikmesi ve alt grupların ağdan kopması altında görevin sürdürülebilmesi.
 5. **Hata Toleransı:** Lider dahil bir veya birden fazla İHA devre dışı kaldığında görevin kesintiye uğramadan kalan ajanlara devredilmesi.
 
 ---
 
 ## 2. Sistem Mimarisi
 
-Sistem, her simülasyon adımında ($\Delta t = 0.25\,\text{s}$) algılama, iletişim grafiği güncelleme, görev dağıtımı, hareket kontrolü ve metrik kaydı aşamalarını sırayla yürüten modüler bir yapıya sahiptir:
+Sistem, her simülasyon adımında ($\Delta t = 0.25\,\text{s}$) olay işleme, iletişim grafiği güncelleme, görev dağıtımı, hareket kontrolü ve metrik kaydı aşamalarını sırayla yürüten modüler bir yapıya sahiptir:
 
 ```mermaid
 flowchart LR
-    A[Durum & Konum<br/>src/uav.py] --> B[İletişim Grafiği<br/>Menzil / Kayıp / Gecikme<br/>src/communication.py]
+    A[Durum & Konum<br/>src/uav.py] --> B[İletişim Grafiği<br/>Menzil / Kayıp / Gecikme / Kopma<br/>src/communication.py]
     B --> C[Görev Dağıtımı<br/>Merkezi / Dağıtık CBBA<br/>src/task_allocation.py]
-    C --> D[Kontrol Yasası<br/>Consensus Formasyon + APF<br/>src/formation.py]
+    C --> D[Kontrol Yasası<br/>Formasyon Yer Ataması + Consensus + APF<br/>src/formation.py]
     D --> E[Kinematik Güncelleme &<br/>Metrik Kaydı<br/>src/simulator.py]
     E --> F[3B Canlı Görselleştirme &<br/>Deney Grafikleri<br/>simulation/]
     E -.-> A
 ```
+
+| Modül | Sorumluluk |
+|---|---|
+| `src/uav.py` | İHA durumu (konum, hız, aktiflik), hız sınırlaması ve kinematik güncelleme |
+| `src/communication.py` | Menzil tabanlı iletişim grafiği, paket kaybı, gecikme geçmişi, alt grup kopması |
+| `src/task_allocation.py` | Merkezi atama ve dağıtık CBBA; her İHA için yerel bilgi tablosu |
+| `src/formation.py` | Formasyon ofsetleri, Macar algoritmasıyla yer ataması, consensus + APF kontrol yasası |
+| `src/simulator.py` | Simülasyon döngüsü, arıza/kopma olayları, metrikler |
+| `simulation/run.py` | Canlı 3B animasyon |
+| `simulation/experiments.py` | 6 deneyin her birini 10 tekrarla otomatik koşturma, grafik ve CSV üretimi |
 
 ---
 
 ## 3. Kullanılan Yöntemler ve Matematiksel Model
 
 ### 3.1. İletişim Modeli (Graf Teorisi)
-Aktif İHA kümesi $V$ olmak üzere, iki İHA ($i, j \in V$) arasındaki Öklid mesafesi $d_{ij} = \Vert{}\mathbf{p}_i - \mathbf{p}_j\Vert{} \le R_{\text{comm}}$ koşulunu sağlıyorsa ve paket kaybı olasılığı $p_{\text{loss}}$ aşılmazsa iletişim grafiği $G = (V, E)$ üzerinde bir kenar $(i, j) \in E$ oluşturulur. Mesaj gecikmesi, her İHA'nın konum geçmişinin $k$ adım geriden okunmasıyla ($\mathbf{p}_j(t - k\Delta t)$) modellenir.
 
-### 3.2. Görev Dağıtımı: Merkezi vs. Dağıtık (CBBA / Auction)
-* **Merkezi Mimari:** Tüm aktif İHA'lar konum bilgisini tek bir koordinatöre (lider/yer istasyonu) iletir; koordinatör global en kısa mesafe eşleştirmesiyle görevleri atar. Her adımda $2N$ mesaj üretir ve koordinatör devre dışı kaldığında **tek hata noktası (Single Point of Failure)** nedeniyle yeni görev ataması durur.
-* **Dağıtık CBBA / Auction Mimarisi:** İletişim grafiğindeki her bağlı alt bileşen (connected component) kendi içinde iki fazlı uzlaşma yürütür:
-  1. *Teklif (Bid) Fazı:* Her boşta İHA, müsait görevler için mesafeye bağlı skor hesaplar: $S_{ij} = 100 \cdot e^{-0.025 \Vert{}\mathbf{p}_i - \mathbf{g}_j\Vert{}}$.
-  2. *Uzlaşma (Consensus) Fazı:* Komşular arası teklif paylaşımıyla en yüksek skoru veren İHA görevi alır. Bir İHA arızalandığında üzerine atanmış tamamlanmamış görevler otomatik serbest bırakılır.
+Aktif İHA kümesi $V$ olmak üzere, iki İHA ($i, j \in V$) arasındaki Öklid mesafesi $d_{ij} = \Vert\mathbf{p}_i - \mathbf{p}_j\Vert \le R_{\text{comm}}$ koşulunu sağlıyorsa ve o adımda paket kaybı (olasılık $p_{\text{loss}}$) yaşanmazsa iletişim grafiği $G(t) = (V, E(t))$ üzerinde bir kenar $(i, j) \in E(t)$ oluşur. Böylece grafik her adımda değişen (anahtarlamalı, *switching*) bir topolojiye sahiptir.
 
-### 3.3. Consensus Formasyon Kontrolü ve Çarpışma Önleme
+- **Gecikme:** Komşudan alınan bilgi (konum ve görev tablosu) $k$ adım öncesine aittir: $\mathbf{p}_j(t - k\Delta t)$.
+- **Alt grup kopması:** Belirli bir zaman aralığında seçilen İHA kümesi $S \subset V$ ile $V \setminus S$ arasındaki tüm kenarlar kaldırılır (dağ/bina arkasında kalma veya bölgesel sinyal karıştırma modeli). Aralık bitince bağlantılar menzile göre yeniden kurulur.
+
+### 3.2. Görev Dağıtımı
+
+#### Merkezi Mimari
+Koordinatör (başlangıç lideri UAV-0), kendisine iletişim grafiği üzerinden (çok atlamalı olarak) ulaşabilen İHA'lardan durum bilgisi alır ve boştaki İHA'lara en yakın görevleri atar. Model şu kısıtları içerir:
+
+- Merkezle bağlantısı olmayan İHA yeni komut alamaz.
+- Merkez bir görevin tamamlandığını, ancak görevi yapan İHA kendisine ulaşabildiğinde öğrenir.
+- Merkez uzun süre ($T_{\text{stale}}$) haber alamadığı İHA'nın görevini boşa çıkarır; arızalı ile yalnızca kopmuş İHA'yı ayırt edemez.
+- Koordinatör devre dışı kalırsa yeni atama yapılamaz (**tek hata noktası**).
+
+#### Dağıtık CBBA (Tek Görevli Sürüm, CBAA)
+Choi, Brunet ve How (2009) tarafından önerilen konsensüs tabanlı açık artırma yöntemi uygulanmıştır. Her İHA $i$ yalnızca **kendi yerel bilgi tablosunu** tutar:
+
+| Alan | Anlamı |
+|---|---|
+| $y_i[j]$ | Görev $j$ için bildiği en yüksek teklif |
+| $z_i[j]$ | Görev $j$'nin bildiği kazananı |
+| $C_i$ | Tamamlandığını bildiği görevler |
+| $s_i[k]$ | İHA $k$'dan en son haber aldığı adım (zaman damgası) |
+
+Her adımda şu fazlar yürütülür:
+
+1. **Konsensüs fazı:** İHA, iletişim grafiğindeki komşularının tablolarını (gecikme uygulanmış haliyle) alır. Zaman damgaları en yeni değerle, tamamlanan görevler birleşimle, teklifler "en yüksek teklif kazanır (eşitlikte küçük ID)" kuralıyla birleştirilir.
+2. **Temizlik:** Tamamlandığı bilinen görevler ile $T_{\text{stale}}$ süresince haber alınamayan İHA'ların teklifleri silinir. Bu mekanizma arızalı İHA'nın görevinin serbest kalmasını sağlar. $T_{\text{stale}} = 20 + 3k$ adımdır; gecikme arttıkça bilgiler geç ulaştığı için süre uzatılır.
+3. **Görev kontrolü:** Başka bir İHA daha yüksek teklifle görevi aldıysa İHA görevi bırakır. Görevini koruyorsa, hedefe yaklaştıkça artan güncel skoru teklifine yansıtır. Teklif yalnızca arttığı için konsensüs bozulmaz.
+4. **Teklif (auction) fazı:** Boştaki İHA, teklifi bilinen en yüksek teklifi geçen görevler arasından en iyisine teklif verir. Skor fonksiyonu:
+   $$S_{ij} = 100 \cdot e^{-0.025\,\Vert\mathbf{p}_i - \mathbf{g}_j\Vert}$$
+   Neredeyse eşit iki İHA'nın görevi sürekli el değiştirmesini önlemek için başka bir İHA'nın görevini almak $S_{ij} > y_i[j] + \epsilon$ ($\epsilon = 2$) koşuluna bağlanmış, ayrıca az önce kaybedilen göreve aynı adımda tekrar teklif verilmesi engellenmiştir.
+
+Bu yapıda hiçbir İHA global duruma bakmaz. Bağlantısı kopan bir alt grup diğer grubun kararlarını göremez; bu yüzden kopma sırasında aynı göreve iki İHA gidebilir. Bağlantı geri geldiğinde konsensüs fazı çatışmayı çözer ve düşük teklifli İHA görevi bırakır.
+
+### 3.3. Formasyon Kontrolü ve Çarpışma Önleme
+
+#### Formasyon Yer Ataması (Macar Algoritması)
+Formasyondaki $N$ yere ($\boldsymbol{\delta}_1 \dots \boldsymbol{\delta}_N$) İHA'ların atanması, toplam kareli mesafeyi en küçükleyen atama problemi olarak çözülür:
+
+$$\pi^* = \arg\min_{\pi} \sum_{i} \Vert \mathbf{p}_i - (\mathbf{a} + \boldsymbol{\delta}_{\pi(i)}) \Vert^2$$
+
+Bu problem Macar algoritmasıyla (Kuhn, 1955) $O(N^3)$ sürede çözülür. Kareli maliyetle yapılan optimal atamada İHA'ların düz çizgi rotaları birbirini kesmez; bu da formasyona geçişte oluşan çarpışmaları önler. Atama, aktif İHA kümesi değiştiğinde (ör. arıza) yeniden hesaplanır. Önceki sürümde İHA'lar yerlere ID sırasıyla yerleştiriliyordu ve bu, formasyon modunda çarpışmalara yol açıyordu (bkz. Bölüm 5.7).
+
+#### Kontrol Yasası
 Her İHA'nın istenen hız vektörü üç bileşenin toplamıdır:
 
 $$\mathbf{v}_i = \mathbf{v}_{i,\text{goal}} + \mathbf{v}_{i,\text{form}} + \mathbf{v}_{i,\text{sep}}$$
 
-* **Hedef Çekim Kuvveti ($\mathbf{v}_{i,\text{goal}}$):** İHA'yı atanmış görev noktasına veya formasyon hedef ofsetine yönlendirir.
-* **Consensus Formasyon Terimi ($\mathbf{v}_{i,\text{form}}$):** Komşu kümesi $\mathcal{N}_i$ ve formasyon ofsetleri $\boldsymbol{\delta}_i$ kullanılarak (gecikmeli komşu konumuyla):
-  $$\mathbf{v}_{i,\text{form}} = \frac{k_{\text{form}}}{\vert{}\mathcal{N}_i\vert{}} \sum_{j \in \mathcal{N}_i} \big( (\mathbf{p}_j(t - k\Delta t) - \mathbf{p}_i(t)) - (\boldsymbol{\delta}_j - \boldsymbol{\delta}_i) \big)$$
-* **Yapay Potansiyel Alan Çarpışma Önleme ($\mathbf{v}_{i,\text{sep}}$):** Güvenli mesafe $d_{\text{safe}} = 6.0\,\text{m}$ altına inildiğinde itme kuvveti uygulanır:
+- **Hedef çekim kuvveti ($\mathbf{v}_{i,\text{goal}}$):** İHA'yı atanmış görev noktasına veya formasyondaki yerine yönlendirir ($k_{\text{goal}} = 0.85$, en fazla $6.5\,\text{m/s}$).
+- **Konsensüs formasyon terimi ($\mathbf{v}_{i,\text{form}}$):** Komşu kümesi $\mathcal{N}_i$ ve atanmış ofsetler kullanılarak (gecikmeli komşu konumuyla):
+  $$\mathbf{v}_{i,\text{form}} = \frac{k_{\text{form}}}{\vert\mathcal{N}_i\vert} \sum_{j \in \mathcal{N}_i} \big( (\mathbf{p}_j(t - k\Delta t) - \mathbf{p}_i(t)) - (\boldsymbol{\delta}_j - \boldsymbol{\delta}_i) \big)$$
+- **Yapay potansiyel alan ile çarpışma önleme ($\mathbf{v}_{i,\text{sep}}$):** Güvenli mesafe $d_{\text{safe}} = 6.0\,\text{m}$ altına inildiğinde itme kuvveti uygulanır:
   $$\mathbf{v}_{i,\text{sep}} = \sum_{j \neq i,\, d_{ij} < d_{\text{safe}}} k_{\text{sep}} \frac{d_{\text{safe}} - d_{ij}}{\max(d_{ij}, 0.5)} \frac{\mathbf{p}_i - \mathbf{p}_j}{d_{ij}}$$
+
+Toplam hız $v_{\max} = 8.0\,\text{m/s}$ ile sınırlanır.
+
+### 3.4. Değerlendirme Metrikleri ve Gerekçeleri
+
+| Metrik | Tanım | Neden seçildi |
+|---|---|---|
+| **Alan kapsama (%)** | Tamamlanan gözlem noktası / toplam gözlem noktası | Görevin asıl amacını doğrudan ölçer |
+| **Tam başarı oranı (%)** | 10 tekrardan kaçında görevlerin tamamının bittiği | Ortalamanın gizleyebileceği başarısız koşuları görünür kılar |
+| **Görev süresi (s)** | Son görev tamamlanana kadar geçen süre (üst sınır 87.5 s) | Verimliliği ölçer |
+| **Çarpışma sayısı** | Herhangi iki İHA arası mesafenin $2\,\text{m}$ altına indiği durum sayısı | Güvenlik için mutlak gereksinim |
+| **En küçük İHA arası mesafe (m)** | Tüm koşulardaki en kötü durum | Çarpışma *riskini* ölçer: çarpışma olmasa bile güvenlik payının ne kadar daraldığını gösterir |
+| **Formasyon hatası (m)** | Her İHA'nın formasyon başına göre gerçek ve istenen bağıl konumu arasındaki farkın ortalaması | Formasyonun ne kadar korunduğunu ölçer; yalnızca formasyon modunda anlamlıdır |
+| **Toplam mesaj** | Komşu durum paylaşımı + CBBA tabloları (dağıtık) veya merkez telemetri/komutları (merkezi) | İletişim yükünü ölçer |
+| **Boşa ziyaret** | İHA'nın, başkasının zaten tamamladığı göreve gitmesi | Bilgi eksikliğinden doğan iş tekrarını ölçer |
+| **Boşta bekleme (İHA·s)** | Görev varken atamasız kalan İHA süresi | Kullanılamayan kapasiteyi ölçer |
+
+Her senaryo 10 farklı rastgele görev yerleşimiyle (seed 0–9) koşturulmuş, tablolarda **ortalama ± standart sapma** verilmiştir.
 
 ---
 
 ## 4. Yöntem Seçim Gerekçeleri ve Alternatiflerin Karşılaştırılması
 
-| Kriter | Merkezi Kontrol | Dağıtık Kontrol (CBBA + Consensus) | Seçim Gerekçesi |
+| Kriter | Merkezi Kontrol | Dağıtık Kontrol (CBBA + Konsensüs) | Değerlendirme |
 |---|---|---|---|
-| **Hata Toleransı** | Düşük (Tek hata noktası) | Yüksek (Lider kaybında kesintisiz devam) | Görev sürekliliği için dağıtık yapı seçildi |
-| **İletişim Altyapısı** | Tüm ajanlar merkeze ulaşmalı | Yalnızca yerel komşu haberleşmesi yeterli | Sınırlı menzilli sahalarda dağıtık yapı üstün |
-| **Optimumluk** | Global optimuma çok yakın | Yerel/alt-optimum ama yüksek hızda yakınsama | Gerçek zamanlı ölçeklenebilirlik öncelikli |
-| **Ölçeklenebilirlik** | Merkezde darboğaz oluşur | Alt-graf bazlı paralel işlem | İHA sayısı arttıkça sistem kilitlenmez |
+| **Hata toleransı** | Düşük (tek hata noktası) | Yüksek (lider kaybında kesintisiz devam) | Lider arızasında merkezi %65, dağıtık %100 kapsama (Deney 3) |
+| **İletişim yükü** | Düşük: yalnızca merkezle telemetri/komut | Yüksek: her komşuya her adımda tablo | Arızasız durumda dağıtık yaklaşık %43 daha fazla mesaj üretti (Deney 3) |
+| **İletişim altyapısı** | Tüm İHA'lar merkeze (çok atlamalı) ulaşmalı | Yalnızca yerel komşu haberleşmesi yeterli | Kopmada merkezi tarafta kopan grup boşta kaldı (Deney 6) |
+| **Bilgi tutarlılığı** | Tek karar noktası, iş tekrarı az | Kopma sırasında iş tekrarı olabilir | Kalıcı kopmada dağıtık 8.7, merkezi 2.8 boşa ziyaret (Deney 6) |
+| **Ölçeklenebilirlik** | Merkezde hesaplama/haberleşme darboğazı | Hesaplama paralel; mesaj sayısı yoğun ağda hızla artar | 20 İHA'da ~20.000 mesaj (Deney 1) |
 
-**Çarpışma Önleme Alternatifleri:** Tam optimizasyon tabanlı (MPC / RRT*) yöntemler yüksek hesaplama maliyeti getirdiği için, çoklu İHA'larda gerçek zamanlı $O(N)$ tepki verebilen **Yapay Potansiyel Alanlar (APF) / Ayrılma Kuralı** tercih edilmiştir.
+**Seçim:** Görev sürekliliği ve kopmalara dayanıklılık öncelikli olduğu için dağıtık mimari ana yöntem olarak seçilmiştir. Bunun bedeli daha yüksek iletişim yükü ve kopma sırasında iş tekrarıdır.
+
+**Çarpışma önleme alternatifleri:** Optimizasyon tabanlı yöntemler (MPC, RRT*) yüksek hesaplama maliyeti getirdiği için, her İHA'da yalnızca yakın komşulara bakarak gerçek zamanlı çalışabilen **yapay potansiyel alan (APF) / ayrılma kuralı** tercih edilmiştir. APF'nin bilinen zayıflığı (karşılıklı yaklaşan araçların geç fark edilmesi) formasyon geçişlerinde Macar algoritmasıyla yapılan yer atamasıyla telafi edilmiştir.
+
+**Görev dağıtımı alternatifleri:** Tam CBBA, her İHA'ya birden fazla görevden oluşan bir paket (bundle) atar. Bu projede görev sayısı İHA sayısının yalnızca iki katı olduğu ve görevler dinamik olarak yeniden dağıtıldığı için tek görevli sürüm (CBAA) yeterli ve daha anlaşılır bulunmuştur.
 
 ---
 
 ## 5. Deneysel Sonuçlar ve Analiz
 
-Tüm deneyler 100×100×40 m boyutlarında 3B ortamda, $\Delta t = 0.25\,\text{s}$, $v_{\max} = 8.0\,\text{m/s}$, $d_{\text{safe}} = 6.0\,\text{m}$ parametreleriyle koşturulmuştur. **Tüm deney senaryolarında çarpışma sayısı 0 olarak gerçekleşmiştir.**
+**Ortak parametreler:** 100×100×40 m 3B alan, $\Delta t = 0.25\,\text{s}$, $v_{\max} = 8.0\,\text{m/s}$, $d_{\text{safe}} = 6.0\,\text{m}$, çarpışma eşiği $2\,\text{m}$, varsayılan iletişim menzili $R_{\text{comm}} = 45\,\text{m}$, en fazla 350 adım (87.5 s). Aksi belirtilmedikçe 6 İHA ve 12 gözlem noktası kullanılmıştır. Her satır 10 tekrarın ortalaması ± standart sapmasıdır.
 
-### 5.1. Deney 1 — Ölçeklenebilirlik (3, 5, 10, 20 İHA — 15 Görev)
+**Genel güvenlik sonucu:** 6 deneydeki toplam 270 koşunun hiçbirinde çarpışma yaşanmamıştır. En kötü durumda iki İHA arasındaki mesafe 3.43 m'ye inmiştir (Deney 5, ağır bozulma). Bu değer çarpışma eşiğinin üzerinde, ancak 6 m'lik güvenli mesafenin altındadır; yani APF güvenlik bölgesine kısa süreli girişlere izin verip araçları ayırabilmektedir.
 
-| İHA Sayısı | Görev Süresi (s) | Kapsama (%) | Ort. Formasyon Hatası (m) | Toplam Mesaj |
+### 5.1. Deney 1: Ölçeklenebilirlik (3, 5, 10, 20 İHA, 15 Görev, Dağıtık)
+
+| İHA Sayısı | Görev Süresi (s) | Kapsama (%) | Toplam Mesaj | Boşta Bekleme (İHA·s) |
 |---:|---:|---:|---:|---:|
-| 3 | 18.8 | 100.0 | 28.15 | 220 |
-| 5 | 18.0 | 100.0 | 23.57 | 784 |
-| 10 | 13.5 | 100.0 | 30.90 | 2421 |
-| 20 | 13.2 | 100.0 | 77.05 | 8157 |
+| 3 | 20.3 ± 2.4 | 100.0 | 661 ± 111 | 3.9 |
+| 5 | 17.0 ± 1.9 | 100.0 | 1879 ± 250 | 11.6 |
+| 10 | 13.2 ± 1.0 | 100.0 | 6389 ± 455 | 31.8 |
+| 20 | 10.7 ± 0.7 | 100.0 | 19983 ± 1081 | 111.9 |
 
 ![Ölçeklenebilirlik](../results/exp1_scalability.png)
 
-**Yorum:** İHA sayısı 3'ten 10'a çıkarıldığında görev süresi %28.2 azalmıştır. 10'dan 20'ye çıkıldığında alan sabit olduğu için süre kazancı doyuma ulaşmış (13.5s → 13.2s), ancak komşu çiftlerinin artmasıyla iletişim yükü $O(N^2)$ eğilimiyle 8157 mesaja yükselmiştir.
+**Yorum:** İHA sayısı 3'ten 10'a çıkınca görev süresi %35 kısalmış, 10'dan 20'ye çıkınca ise yalnızca %19 kısalmıştır. Bunun nedeni, 15 görevlik sabit iş yükünde 20 İHA'nın bir kısmının görevsiz kalmasıdır (boşta bekleme 112 İHA·s). Mesaj sayısı ise İHA sayısının 6.7 katına çıkmasına karşılık yaklaşık 30 katına çıkmıştır ($\approx N^{1.8}$). Sabit alanda İHA yoğunluğu arttıkça her İHA'nın komşu sayısı da arttığı için yük $O(N^2)$'ye yaklaşmaktadır. Daha büyük sürülerde komşu sayısını sınırlayan (ör. en yakın $k$ komşu) bir iletişim politikası gerekecektir.
 
-### 5.2. Deney 2 — Formasyon vs. Hızlı Tarama (6 İHA, 12 Görev)
+### 5.2. Deney 2: Formasyon vs. Hızlı Tarama (6 İHA, 12 Görev, Dağıtık)
 
-| Mod | Görev Süresi (s) | Kapsama (%) | Ort. Formasyon Hatası (m) | Toplam Mesaj |
+| Mod | Görev Süresi (s) | Kapsama (%) | Ort. Formasyon Hatası (m) | En Küçük Mesafe (m) |
 |---|---:|---:|---:|---:|
-| Hızlı Tarama (`fast_scan`) | 19.8 | 100.0 | 29.71 | 1171 |
-| V-Formasyonu (`formation`) | 37.8 | 100.0 | 0.81 | 2280 |
+| Hızlı Tarama | 15.1 ± 1.8 | 100.0 | — | 4.63 |
+| V-Formasyonu | 32.1 ± 5.0 | 100.0 | 0.27 ± 0.04 | 5.89 |
 
 ![Formasyon vs Hızlı Tarama](../results/exp2_formation_vs_fast_scan.png)
 
-**Yorum:** Hızlı tarama modu görevleri paralel dağıttığı için yaklaşık 2 kat daha hızlıdır (19.8s vs 37.8s). Buna karşılık consensus formasyon modu, tüm sürüyü **0.81 m** ortalama formasyon hatasıyla sıkı bir V-düzeninde tutarak haberleşme kopmasını önler.
+**Yorum:** Hızlı tarama, görevleri paralel dağıttığı için formasyondan yaklaşık 2.1 kat daha hızlıdır. Formasyon modu ise sürüyü 0.27 m ortalama hatayla sıkı bir V düzeninde tutar ve İHA'lar arası mesafeyi daha düzenli korur (en kötü 5.89 m). Hızlı taramada sürü bilinçli olarak dağıldığı için formasyon hatası anlamlı değildir. Seçim görev önceliğine bağlıdır: hızlı alan tarama mı, yoksa grubun bir arada kalması ve iletişimin korunması mı.
 
-### 5.3. Deney 3 — Merkezi vs. Dağıtık Mimari (6 İHA, 12 Görev)
+### 5.3. Deney 3: Merkezi vs. Dağıtık Mimari (6 İHA, 12 Görev)
 
-| Senaryo | Görev Süresi (s) | Kapsama (%) | Toplam Mesaj |
-|---|---:|---:|---:|
-| Merkezi (Arızasız) | 19.8 | 100.0 | 2060 |
-| Dağıtık (Arızasız) | 19.8 | 100.0 | 1171 |
-| Merkezi (Lider Arızası — Adım 25) | 87.5 (Zaman aşımı) | 58.3 | 3616 |
-| Dağıtık (Lider Arızası — Adım 25) | 19.5 | 100.0 | 918 |
+| Senaryo | Görev Süresi (s) | Kapsama (%) | Tam Başarı | Toplam Mesaj | Boşta Bekleme (İHA·s) |
+|---|---:|---:|---:|---:|---:|
+| Merkezi (Arızasız) | 16.9 ± 2.8 | 100.0 | 10/10 | 1742 ± 273 | 25.9 |
+| Dağıtık (Arızasız) | 15.1 ± 1.8 | 100.0 | 10/10 | 2487 ± 226 | 16.5 |
+| Merkezi (Lider Arızası, Adım 25) | 87.5 (zaman aşımı) | 65.0 ± 13.3 | 0/10 | 3400 ± 468 | 392.4 |
+| Dağıtık (Lider Arızası, Adım 25) | 15.3 ± 2.0 | 100.0 | 10/10 | 2038 ± 159 | 11.8 |
 
 ![Merkezi vs Dağıtık](../results/exp3_centralized_vs_distributed.png)
 
-**Yorum:** Arızasız durumda her iki mimari de aynı sürede %100 kapsama sağlamış, ancak dağıtık yapı yerel haberleşme sayesinde %43 daha az mesaj üretmiştir. 25. adımda lider arızalandığında merkezi sistem yeni görev atayamadığı için %58.3 kapsamada kilitlenmiş; dağıtık sistem ise görevleri kalan İHA'lara devrederek 19.5 saniyede %100 kapsamaya ulaşmıştır.
+**Yorum:** Arızasız durumda iki mimari de görevlerin tamamını bitirmiştir. Merkezi mimari yaklaşık %30 daha az mesaj kullanmış ama biraz daha yavaş kalmıştır, çünkü merkeze ulaşamayan İHA'lar yeni komut alamayıp boşta beklemektedir. Lider 25. adımda arızalandığında merkezi sistem yeni görev atayamamış: 10 koşunun hiçbirinde görevler bitmemiş ve kapsama ortalama %65'te kalmıştır. Dağıtık sistem ise arızalı İHA'nın görevini zaman aşımıyla serbest bırakıp yeniden ihale ederek her koşuda görevleri neredeyse aynı sürede tamamlamıştır.
 
-### 5.4. Deney 4 — Araç ve Lider Kaybı Hata Toleransı (6 İHA, 12 Görev)
+### 5.4. Deney 4: Araç ve Lider Kaybı (6 İHA, 12 Görev, Dağıtık)
 
 | Arıza Senaryosu | Görev Süresi (s) | Kapsama (%) | Toplam Mesaj |
 |---|---:|---:|---:|
-| Arıza Yok | 19.8 | 100.0 | 1171 |
-| Lider Arızası (Adım 25) | 19.5 | 100.0 | 918 |
-| Lider Arızası (Adım 70) | 19.8 | 100.0 | 1151 |
-| Çoklu Arıza (U0 Adım 25 + U1 Adım 50) | 16.5 | 100.0 | 747 |
+| Arıza Yok | 15.1 ± 1.8 | 100.0 | 2487 ± 226 |
+| Lider Arızası (Adım 25) | 15.3 ± 2.0 | 100.0 | 2038 ± 159 |
+| Lider Arızası (Adım 40) | 15.2 ± 1.8 | 100.0 | 2241 ± 155 |
+| Çoklu Arıza (U0 Adım 25 + U1 Adım 50) | 16.6 ± 2.5 | 100.0 | 1989 ± 131 |
 
 ![Hata Toleransı](../results/exp4_fault_tolerance.png)
 
-**Yorum:** Erken/geç lider kaybında ve iki İHA'nın art arda devre dışı kalmasında dahi dağıtık görev serbest bırakma ve yeniden ihale mekanizması %100 görev tamamlanma oranı sağlamıştır. Çoklu arızada sürenin 16.5s'ye düşmesi, serbest kalan görevlerin kalan aktif İHA'ların o anki konumlarına göre daha kısa yerel rotalarla eşleşmesinden kaynaklanmaktadır.
+**Yorum:** Tekli lider kaybı görev süresini neredeyse hiç değiştirmemiştir. İki İHA'nın art arda kaybında süre yaklaşık %10 uzamıştır, çünkü kalan 4 İHA hem kendi görevlerini hem de serbest kalan görevleri üstlenmektedir. Arızalı İHA'nın görevi, ondan $T_{\text{stale}} = 5\,\text{s}$ boyunca haber alınamayınca diğerleri tarafından yeniden ihale edilir; bu bekleme süresi kayıpta ödenen başlıca bedeldir. Mesaj sayısı, aktif İHA ve dolayısıyla iletişim kenarı sayısı azaldığı için düşmüştür.
 
-### 5.5. Deney 5 — İletişim Bozulması (Menzil, Paket Kaybı, Gecikme — Formasyon Modu)
+### 5.5. Deney 5: İletişim Bozulması (Formasyon Modu, Dağıtık)
 
-| İletişim Koşulu | Görev Süresi (s) | Kapsama (%) | Ort. Formasyon Hatası (m) | Toplam Mesaj |
-|---|---:|---:|---:|---:|
-| İdeal (R=60m, Kayıp=%0, Gecikme=0) | 37.8 | 100.0 | 0.81 | 2280 |
-| Kısa Menzil (R=20m) | 37.5 | 100.0 | 0.92 | 1403 |
-| Paket Kaybı (%40) | 37.8 | 100.0 | 0.86 | 2280 |
-| Gecikme (8 Adım = 2.0s) | 87.5 | 83.3 | 0.41 | 5265 |
-| Ağır Bozulma (R=25m, %40, 8 Adım) | 87.5 | 83.3 | 0.78 | 3939 |
+| İletişim Koşulu | Görev Süresi (s) | Kapsama (%) | Tam Başarı | Ort. Formasyon Hatası (m) | En Küçük Mesafe (m) |
+|---|---:|---:|---:|---:|---:|
+| İdeal (R=60 m) | 32.1 ± 5.0 | 100.0 | 10/10 | 0.27 ± 0.04 | 5.89 |
+| Kısa Menzil (R=20 m) | 32.3 ± 4.9 | 100.0 | 10/10 | 0.32 ± 0.07 | 6.02 |
+| Paket Kaybı (%40) | 32.1 ± 5.1 | 100.0 | 10/10 | 0.30 ± 0.06 | 5.90 |
+| Gecikme (8 adım = 2 s) | 81.6 ± 6.8 | 93.3 ± 9.0 | 6/10 | 0.11 ± 0.03 | 5.82 |
+| Ağır Bozulma (R=25 m, %40, 2 s) | 81.1 ± 7.3 | 94.2 ± 8.4 | 6/10 | 0.47 ± 0.04 | 3.43 |
 
 ![İletişim Bozulması](../results/exp5_comm_degradation.png)
 
-**Yorum:** Kısa menzil ve %40 paket kaybı altında consensus terimi formasyon hatasını 1 metrenin altında (0.86–0.92 m) tutmayı başarmıştır. Ancak 8 adımlık (2.0 s) yüksek iletişim gecikmesi ve ağır bozulma koşullarında komşuların eski konumlarının kullanılması hedefler etrafında salınım ve yavaşlama yaratmış; bu nedenle her iki senaryoda da kapsama oranı %83.3'te kalmıştır.
+**Yorum:** Kısa menzil ve %40 paket kaybı, formasyonu ve görev süresini neredeyse hiç etkilememiştir. Formasyon sıkı olduğu için İHA'lar zaten birbirine yakındır ve her adımda yeni bilgi geldiğinden kayıp mesajların etkisi bir sonraki adımda telafi edilir. Asıl etkili bozulma **gecikmedir**: 2 saniyelik gecikmede görev süresi 2.5 katına çıkmış ve koşuların %40'ında görevler süre sınırı içinde bitmemiştir. Nedeni şudur: gecikmeli konum, komşuyu olduğundan *geride* gösterir; konsensüs terimi her İHA'yı bu eski konuma doğru, yani geriye çeker. Ölçümlere göre sürünün ortalama hızı 6.2 m/s'den 2.3 m/s'ye düşmüştür. Gecikme senaryosundaki düşük formasyon hatası (0.11 m) bir iyileşme değil, sürünün yavaşlamasının yan etkisidir. Ağır bozulmada en küçük mesafe 3.43 m'ye inmiş, yani güvenlik payı daralmıştır.
+
+### 5.6. Deney 6: Alt Grup Kopması (6 İHA, 12 Görev, Hızlı Tarama)
+
+U3–U5, 10. adımdan itibaren U0–U2'den koparılmıştır. Kısa kopma 5 s, orta kopma 12.5 s sürmüş, kalıcı kopmada bağlantı hiç geri gelmemiştir.
+
+| Mimari | Senaryo | Görev Süresi (s) | Kapsama (%) | Boşa Ziyaret | Boşta Bekleme (İHA·s) |
+|---|---|---:|---:|---:|---:|
+| Dağıtık | Kopma Yok | 15.1 ± 1.8 | 100.0 | 0.0 | 16.5 |
+| Dağıtık | Kısa Kopma (5 s) | 15.5 ± 1.7 | 100.0 | 1.0 | 16.5 |
+| Dağıtık | Orta Kopma (12.5 s) | 17.3 ± 2.5 | 100.0 | 7.2 | 11.8 |
+| Dağıtık | Kalıcı Kopma | 17.5 ± 2.7 | 100.0 | 8.7 | 5.3 |
+| Merkezi | Kopma Yok | 16.9 ± 2.8 | 100.0 | 0.0 | 25.9 |
+| Merkezi | Kısa Kopma (5 s) | 17.5 ± 2.0 | 100.0 | 0.0 | 31.0 |
+| Merkezi | Orta Kopma (12.5 s) | 21.0 ± 2.9 | 100.0 | 2.4 | 52.5 |
+| Merkezi | Kalıcı Kopma | 20.5 ± 2.5 | 100.0 | 2.8 | 51.7 |
+
+![Alt Grup Kopması](../results/exp6_partition.png)
+
+**Yorum:** İki mimari de görevlerin tamamını bitirmiştir, ancak kopmaya farklı tepki verir:
+
+- **Dağıtık:** Kopan grup kendi içinde CBBA'yı sürdürür ve kimse boş beklemez (kalıcı kopmada boşta bekleme 5.3 İHA·s). Buna karşılık iki grup birbirinin kararlarını göremediği için bazı görevleri iki kez yapar (kalıcı kopmada 8.7 boşa ziyaret). Görev süresi yalnızca %16 uzar.
+- **Merkezi:** Merkezle bağlantısı kopan grup mevcut görevini bitirdikten sonra komut alamayıp bekler (boşta bekleme 25.9'dan 51.7 İHA·s'ye çıkar). İş tekrarı daha azdır, ama görev süresi %21–24 uzar.
+- **Kısa kopmalar** (5 s) her iki mimaride de küçük etki yaratmıştır. Dağıtık mimaride bağlantı geri gelince konsensüs fazı çakışan atamaları birkaç adımda çözmektedir.
+
+Bu sonuç, gerçek bir saha görevi için temel bir ödünleşimi gösterir: dağıtık mimari **zamanı**, merkezi mimari **işi** korur. Pratikte zaman kritik olduğu için dağıtık yaklaşım tercih edilmiş, iş tekrarı ise kabul edilebilir bir bedel olarak değerlendirilmiştir.
+
+### 5.7. Geliştirme Sürecinde Düzeltilen Sorunlar
+
+| Sorun | Belirti | Çözüm |
+|---|---|---|
+| Formasyon geçişinde çarpışma | İlk sürümde formasyon modundaki 6 deneyin hepsinde 1 çarpışma (en küçük mesafe 0.53 m); 90 koşuluk testte toplam 142 çarpışma | İHA'ların formasyon yerlerine Macar algoritmasıyla atanması (çarpışma 0) |
+| Dağıtık görev dağıtımının global bilgi kullanması | Kopuk alt grup, diğer grubun görev atamalarını ortak bir listeden anında görebiliyordu | Her İHA için yerel bilgi tablosu ve yalnızca komşular arası mesajlaşma |
+| Teklif salınımı (ping-pong) | İki İHA aynı göreve 30 adıma kadar birlikte gidebiliyordu | Teklif eşiği ($\epsilon$) ve kaybedilen göreve aynı adımda tekrar teklif verme yasağı; ideal iletişimde çakışmalar en fazla 1 adım sürer |
+| Merkezi mimarinin menzil kısıtını yok sayması | Merkez komutları menzile bakılmaksızın tüm İHA'lara ulaşıyordu | Komutların yalnızca merkeze ulaşabilen İHA'lara gitmesi |
+| Tek koşuya dayalı sonuçlar | Sonuçlar tek bir rastgele senaryoya bağlıydı | Her deney 10 tekrar, ortalama ± sapma |
 
 ---
 
-## 6. Sonuç ve Gelecek Çalışmalar
+## 6. Kararsız İletişim ve Gecikmenin Teorik Etkileri
 
-Geliştirilen 3B çoklu İHA simülasyonu, dağıtık görev paylaşımı ve consensus tabanlı formasyon kontrolünün merkezi mimarilere kıyasla özellikle arıza durumlarında belirgin üstünlük sağladığını sayısal olarak doğrulamıştır. Gelecek çalışmalarda rüzgâr bozucu etkileri, batarya kısıtı ve `gym-pybullet-drones` tabanlı 6-DOF dinamik doğrulama eklenebilir.
+**Bağlantılılık:** Konsensüs tabanlı formasyon kontrolünün yakınsaması iletişim grafiğinin bağlı olmasına bağlıdır. Sabit bir grafikte bu, Laplasyen matrisin ikinci en küçük özdeğerinin (cebirsel bağlantılılık, $\lambda_2$) pozitif olmasıyla ifade edilir; $\lambda_2$ büyüdükçe yakınsama hızlanır (Olfati-Saber vd., 2007). Paket kaybı ve hareket nedeniyle grafik her adımda değişse de, belirli zaman aralıklarında grafiklerin birleşimi bağlı kaldığı sürece konsensüs yine sağlanır (Jadbabaie vd., 2003). Deney 5'te %40 paket kaybının formasyonu neredeyse hiç bozmaması bununla açıklanır: tek tek adımlarda kenarlar kaybolsa da kısa aralıklarda grafik bağlı kalmaktadır.
 
-## 7. Kaynaklar
+**Gecikme:** Yönsüz bir grafikte tüm bağlantılarda eşit $\tau$ gecikmesi olduğunda, temel konsensüs protokolünün kararlı kalması için $\tau < \pi / (2\lambda_{\max})$ koşulu gerekir; burada $\lambda_{\max}$ Laplasyenin en büyük özdeğeridir (Olfati-Saber ve Murray, 2004). Komşu sayısı ve kontrol kazancı arttıkça izin verilen gecikme küçülür. Bu projedeki kontrol yasası bu sınırın doğrudan uygulandığı saf konsensüs değildir (hedef çekim ve itme terimleri de vardır), ancak gözlenen davranış aynı mekanizmayı gösterir: gecikmeli bilgi, sistemin hızını düşürmekte ve salınım üretmektedir. Pratik çıkarım, gecikme arttıkça $k_{\text{form}}$ kazancının düşürülmesi veya komşu konumlarının hız bilgisiyle ileri tahmin edilmesidir.
+
+**Görev dağıtımı:** CBBA'nın çatışmasız bir atamaya yakınsaması için de bilginin tüm ağa yayılması gerekir. Bu süre ağ çapıyla (bir İHA'dan diğerine en fazla kaç atlamada ulaşıldığı) orantılı olarak uzar; Choi vd. (2009) bunun için görev sayısına ve ağ çapına bağlı bir üst sınır verir. Gecikme her atlamanın süresini uzattığı için yakınsama da yavaşlar; bu nedenle zaman aşımı süresi $T_{\text{stale}}$ gecikmeyle birlikte büyütülmüştür. Ağ alt gruplara bölündüğünde yakınsama ancak grup içinde mümkündür; gruplar arası çatışmalar bağlantı geri gelene kadar çözülemez (Deney 6).
+
+---
+
+## 7. Modelin Kısıtları
+
+- İHA'lar noktasal kütle olarak modellenmiştir; aerodinamik, rüzgâr ve batarya etkileri yoktur.
+- Formasyon modunda grubun bir sonraki hedefi, ortak görev planından ve grubun gözleminden seçilir; bu modda görev dağıtımı yapılmaz.
+- Mesaj sayısı, her başarılı komşu bağlantısını bir mesaj olarak sayar; mesaj boyutu ve bant genişliği modellenmemiştir.
+- Merkezi mimaride koordinatör bir İHA'dır; sabit bir yer istasyonu senaryosu ayrıca incelenmemiştir.
+
+---
+
+## 8. Sonuç ve Gelecek Çalışmalar
+
+Geliştirilen 3B çoklu İHA simülasyonunda dağıtık CBBA görev paylaşımı, Macar algoritmasıyla formasyon yer ataması ve konsensüs + APF tabanlı hareket kontrolü bir arada çalışmaktadır. 270 koşuluk deney setinde:
+
+- Hiç çarpışma yaşanmamıştır.
+- Lider arızasında dağıtık mimari görevlerin tamamını bitirirken merkezi mimari %65'te kalmıştır.
+- Dağıtık mimari bu dayanıklılığı daha yüksek iletişim yükü ve kopma durumunda iş tekrarı karşılığında sağlamaktadır.
+- Paket kaybı ve kısa menzil formasyonu az etkilerken, gecikme sistemin en zayıf noktası olarak öne çıkmıştır.
+
+Gelecek çalışmalar:
+- Gecikmeye karşı komşu konumlarının hız bilgisiyle ileri tahmini
+- Büyük sürüler için komşu sayısını sınırlayan iletişim politikası
+- Birden fazla görevli tam CBBA
+- `gym-pybullet-drones` ile 6 serbestlik dereceli dinamik doğrulama
+
+---
+
+## 9. Kaynaklar
 
 1. Olfati-Saber, R., Fax, J. A., & Murray, R. M. (2007). *Consensus and Cooperation in Networked Multi-Agent Systems*. Proceedings of the IEEE, 95(1), 215–233.
-2. Choi, H.-L., Brunet, L., & How, J. P. (2009). *Consensus-Based Decentralized Auctions for Robust Task Allocation*. IEEE Transactions on Robotics, 25(4), 912–926.
-3. Reynolds, C. W. (1987). *Flocks, Herds, and Schools: A Distributed Behavioral Model*. ACM SIGGRAPH, 21(4), 25–34.
+2. Olfati-Saber, R., & Murray, R. M. (2004). *Consensus Problems in Networks of Agents with Switching Topology and Time-Delays*. IEEE Transactions on Automatic Control, 49(9), 1520–1533.
+3. Jadbabaie, A., Lin, J., & Morse, A. S. (2003). *Coordination of Groups of Mobile Autonomous Agents Using Nearest Neighbor Rules*. IEEE Transactions on Automatic Control, 48(6), 988–1001.
+4. Choi, H.-L., Brunet, L., & How, J. P. (2009). *Consensus-Based Decentralized Auctions for Robust Task Allocation*. IEEE Transactions on Robotics, 25(4), 912–926.
+5. Kuhn, H. W. (1955). *The Hungarian Method for the Assignment Problem*. Naval Research Logistics Quarterly, 2(1–2), 83–97.
+6. Reynolds, C. W. (1987). *Flocks, Herds, and Schools: A Distributed Behavioral Model*. ACM SIGGRAPH Computer Graphics, 21(4), 25–34.
