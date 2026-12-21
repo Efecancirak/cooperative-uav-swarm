@@ -234,4 +234,4 @@ class SwarmSimulator:
             "last_formation_error_m": round(self.form_errors[-1], 2) if self.form_errors else 0.0,
             "messages": self.comm.message_count,
             "done": self.done,
-        }
+        }
