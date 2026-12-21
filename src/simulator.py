@@ -42,7 +42,12 @@ class SwarmSimulator:
             delay_steps=config.delay_steps,
             seed=config.seed,
         )
-        self.allocator = TaskAllocator(self.tasks, capture_radius=4.5)
+        self.allocator = TaskAllocator(
+            self.tasks,
+            capture_radius=4.5,
+            # Gecikme arttıkça haberler daha geç ulaşır; zaman aşımı buna göre uzar
+            stale_timeout=20 + 3 * config.delay_steps,
+        )
 
         self.step_count = 0
         self.done = False
@@ -120,7 +125,10 @@ class SwarmSimulator:
         self.comm.build_graph(self.uavs)
 
         # 3. Tamamlanan görevleri kontrol et
-        self.allocator.update_completions(self.uavs)
+        # Dağıtık mimaride tamamlanma bilgisi herkese anında yayılmaz
+        self.allocator.update_completions(
+            self.uavs, broadcast=(self.cfg.architecture == "centralized")
+        )
         uncompleted = [t for t in self.tasks if not t.completed]
         completed_count = len(self.tasks) - len(uncompleted)
         active_uavs = [u for u in self.uavs if u.active]
@@ -138,6 +146,7 @@ class SwarmSimulator:
                     self.comm,
                     architecture=self.cfg.architecture,
                     center_alive=self.center_alive,
+                    step=self.step_count,
                 )
                 desired_vels: dict[int, np.ndarray] = {}
                 for u in active_uavs:
@@ -225,4 +234,4 @@ class SwarmSimulator:
             "last_formation_error_m": round(self.form_errors[-1], 2) if self.form_errors else 0.0,
             "messages": self.comm.message_count,
             "done": self.done,
-        }
+        }
