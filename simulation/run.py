@@ -25,6 +25,7 @@ def main() -> None:
         packet_loss=0.0,
         delay_steps=0,
         failure_events=((35, 0),),    # 35. adımda UAV-0 (Lider) arızalanır; () yaparsan arıza yok
+        partition_events=(),          # Alt grup kopması örneği: ((10, 60, (3, 4, 5)),)
         max_steps=350,
         seed=42,
     )

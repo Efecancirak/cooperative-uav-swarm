@@ -199,6 +199,70 @@ def exp5_comm_degradation(rows: list[dict]) -> None:
     plt.close()
 
 
+def exp6_partition(rows: list[dict]) -> None:
+    """
+    Alt grup kopması: U3-U5 belirli bir süre U0-U2'den kopuk kalır, sonra yeniden birleşir.
+    Sonuçlar rastgele görev yerleşimine duyarlı olduğu için her senaryo 10 farklı
+    tohum (seed) ile koşturulur ve ortalaması alınır.
+    """
+    group = (3, 4, 5)
+    seeds = range(10)
+    scenarios = [
+        ("Kopma Yok", ()),
+        ("Kısa Kopma\n(5 s)", ((10, 30, group),)),
+        ("Orta Kopma\n(12.5 s)", ((10, 60, group),)),
+        ("Kalıcı Kopma", ((10, 10**6, group),)),
+    ]
+    archs = [("distributed", "Dağıtık (CBBA)"), ("centralized", "Merkezi")]
+    metrics = ["time_s", "coverage_pct", "redundant_visits", "idle_uav_s"]
+    results: dict[str, dict[str, list[float]]] = {a: {m: [] for m in metrics} for a, _ in archs}
+
+    for arch, _ in archs:
+        for label, events in scenarios:
+            runs = [
+                SwarmSimulator(
+                    SimConfig(
+                        num_uavs=6, num_tasks=12, architecture=arch, mode="fast_scan",
+                        failure_events=(), partition_events=events, seed=sd,
+                    )
+                ).run_headless()
+                for sd in seeds
+            ]
+            avg = {k: float(np.mean([r[k] for r in runs])) for k in runs[0] if k != "done"}
+            clean = label.replace("\n", " ")
+            row = {"experiment": f"Exp6_Partition_{arch}_{clean}", **{k: round(v, 2) for k, v in avg.items()}, "done": True}
+            rows.append(row)
+            print(
+                f"[OK] {row['experiment']:42s} | Süre: {avg['time_s']:5.1f}s | Kapsama: %{avg['coverage_pct']:5.1f} | "
+                f"Boşa ziyaret: {avg['redundant_visits']:4.1f} | Boşta: {avg['idle_uav_s']:5.1f} İHA·s"
+            )
+            for m in metrics:
+                results[arch][m].append(avg[m])
+
+    x = np.arange(len(scenarios))
+    w = 0.38
+    labels = [s[0] for s in scenarios]
+    titles = {
+        "time_s": "Görev Süresi (s)",
+        "redundant_visits": "Boşa Ziyaret (başkasının bitirdiği göreve gitme)",
+        "idle_uav_s": "Boşta Bekleme (İHA·saniye)",
+    }
+    fig, axes = plt.subplots(1, 3, figsize=(16, 4.6))
+    for ax, m in zip(axes, ["time_s", "redundant_visits", "idle_uav_s"]):
+        for k, (arch, name) in enumerate(archs):
+            ax.bar(x + (k - 0.5) * w, results[arch][m], w, label=name,
+                   color=["#55a868", "#4c72b0"][k])
+        ax.set_xticks(x)
+        ax.set_xticklabels(labels, fontsize=9)
+        ax.set_title(titles[m], fontsize=10)
+        ax.grid(True, axis="y", alpha=0.3)
+    axes[0].legend()
+    fig.suptitle("Alt Grup Kopması (U3–U5 kopuk) — 10 senaryo ortalaması", fontsize=11)
+    plt.tight_layout()
+    plt.savefig(os.path.join(RESULTS_DIR, "exp6_partition.png"), dpi=150)
+    plt.close()
+
+
 def main() -> None:
     rows: list[dict] = []
     print("=== TÜM DENEYLER BAŞLATILIYOR ===\n")
@@ -207,6 +271,7 @@ def main() -> None:
     exp3_centralized_vs_distributed(rows)
     exp4_fault_tolerance(rows)
     exp5_comm_degradation(rows)
+    exp6_partition(rows)
 
     csv_path = os.path.join(RESULTS_DIR, "experiment_summary.csv")
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
@@ -214,7 +279,7 @@ def main() -> None:
         writer.writeheader()
         writer.writerows(rows)
 
-    print(f"\nTamamlandı! 5 grafik ve özet tablo '{RESULTS_DIR}' klasörüne kaydedildi.")
+    print(f"\nTamamlandı! 6 grafik ve özet tablo '{RESULTS_DIR}' klasörüne kaydedildi.")
 
 
 if __name__ == "__main__":

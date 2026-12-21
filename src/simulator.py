@@ -24,6 +24,9 @@ class SimConfig:
     packet_loss: float = 0.0
     delay_steps: int = 0
     failure_events: tuple[tuple[int, int], ...] = ((35, 0),)  # (adim, uav_id)
+    # Alt grup kopması: (başlangıç adımı, bitiş adımı, kopan İHA'ların ID'leri)
+    # Örn. ((10, 50, (3, 4, 5)),) -> 10. ile 50. adım arasında U3-U5 diğerlerinden kopuk
+    partition_events: tuple[tuple[int, int, tuple[int, ...]], ...] = ()
     safe_distance: float = 6.0
     collision_dist: float = 2.0
     arena_bounds: tuple[float, float, float] = (100.0, 100.0, 40.0)
@@ -53,6 +56,10 @@ class SwarmSimulator:
         self.step_count = 0
         self.done = False
         self.center_alive = True
+        self.center_id = 0  # merkezi mimaride koordinatör: başlangıç lideri UAV-0
+        self.redundant_visits = 0  # başkasının bitirdiği göreve boşuna gitme sayısı
+        self.idle_uav_time = 0.0   # görev varken boşta bekleyen İHA süresi (İHA·saniye)
+        self._redundant_pairs: set[tuple[int, int]] = set()
         self.min_dist = float("inf")
         self.collisions = 0
         self.form_errors: list[float] = []
@@ -124,14 +131,45 @@ class SwarmSimulator:
                             msg = f"[ADIM {self.step_count:3d}] UAV-{u.uav_id} devre dışı kaldı."
                         self.event_log.append(msg)
 
+        # 1b. Alt grup kopması olayları
+        isolated: set[int] = set()
+        for start, end, group in self.cfg.partition_events:
+            if start <= self.step_count < end:
+                isolated |= set(group)
+            if self.step_count == start:
+                self.event_log.append(
+                    f"[ADIM {self.step_count:3d}] İLETİŞİM KOPTU: "
+                    f"{', '.join(f'U{g}' for g in group)} diğerlerinden ayrıldı."
+                )
+            if self.step_count == end:
+                self.event_log.append(
+                    f"[ADIM {self.step_count:3d}] İLETİŞİM GERİ GELDİ: alt gruplar yeniden birleşti."
+                )
+        self.comm.isolated_group = isolated
+
         # 2. İletişim grafiğini ve gecikme geçmişini güncelle
         self.comm.record_states(self.uavs)
         self.comm.build_graph(self.uavs)
+        reachable: set[int] | None = None
+        if self.cfg.architecture == "centralized":
+            reachable = self.comm.component_of(self.center_id) if self.center_alive else set()
+
+        # Boşa ziyaret: İHA, zaten tamamlanmış görevine vardığında fark eder
+        for u in self.uavs:
+            tid = u.assigned_task_id
+            if u.active and tid in self.task_map and self.task_map[tid].completed:
+                if float(np.linalg.norm(u.position - self.task_map[tid].position)) <= 4.5:
+                    if (u.uav_id, tid) not in self._redundant_pairs:
+                        self._redundant_pairs.add((u.uav_id, tid))
+                        self.redundant_visits += 1
+                    u.assigned_task_id = None
 
         # 3. Tamamlanan görevleri kontrol et
         # Dağıtık mimaride tamamlanma bilgisi herkese anında yayılmaz
         self.allocator.update_completions(
-            self.uavs, broadcast=(self.cfg.architecture == "centralized")
+            self.uavs,
+            broadcast=(self.cfg.architecture == "centralized"),
+            reachable=reachable,
         )
         uncompleted = [t for t in self.tasks if not t.completed]
         completed_count = len(self.tasks) - len(uncompleted)
@@ -161,6 +199,7 @@ class SwarmSimulator:
                     architecture=self.cfg.architecture,
                     center_alive=self.center_alive,
                     step=self.step_count,
+                    reachable=reachable,
                 )
                 desired_vels: dict[int, np.ndarray] = {}
                 for u in active_uavs:
@@ -201,6 +240,10 @@ class SwarmSimulator:
                             mode="formation",
                             safe_distance=self.cfg.safe_distance,
                         )
+
+            if self.cfg.mode == "fast_scan":
+                idle = sum(1 for u in active_uavs if u.assigned_task_id is None)
+                self.idle_uav_time += idle * self.cfg.dt
 
             for u in active_uavs:
                 u.apply_velocity(desired_vels[u.uav_id], self.cfg.dt, self.cfg.arena_bounds)
@@ -247,5 +290,7 @@ class SwarmSimulator:
             "avg_formation_error_m": round(avg_form_err, 2),
             "last_formation_error_m": round(self.form_errors[-1], 2) if self.form_errors else 0.0,
             "messages": self.comm.message_count,
+            "redundant_visits": self.redundant_visits,
+            "idle_uav_s": round(self.idle_uav_time, 2),
             "done": self.done,
         }

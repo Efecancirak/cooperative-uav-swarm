@@ -18,6 +18,9 @@ class CommunicationNetwork:
         self.rng = np.random.default_rng(seed)
         self.graph = nx.Graph()
         self.message_count = 0
+        # Alt grup kopması: bu kümedeki İHA'lar kümenin dışındakilerle haberleşemez
+        # (ör. dağ/bina arkasında kalma veya bölgesel karıştırma - jamming)
+        self.isolated_group: set[int] = set()
         self._state_history: dict[int, list[np.ndarray]] = {}
 
     def record_states(self, uavs: list[UAV]) -> None:
@@ -47,6 +50,8 @@ class CommunicationNetwork:
         for i in range(len(active_uavs)):
             for j in range(i + 1, len(active_uavs)):
                 u1, u2 = active_uavs[i], active_uavs[j]
+                if (u1.uav_id in self.isolated_group) != (u2.uav_id in self.isolated_group):
+                    continue  # bağlantı kopuk: iki farklı alt grup arasında mesaj geçmez
                 dist = float(np.linalg.norm(u1.position - u2.position))
                 if dist <= self.comm_range:
                     self.message_count += 1
@@ -62,6 +67,12 @@ class CommunicationNetwork:
 
     def get_edges(self) -> list[tuple[int, int]]:
         return list(self.graph.edges())
+
+    def component_of(self, uav_id: int) -> set[int]:
+        """Bu İHA'ya (çok atlamalı) mesajla ulaşılabilen İHA'lar kümesi."""
+        if uav_id not in self.graph:
+            return set()
+        return set(nx.node_connected_component(self.graph, uav_id))
 
     def get_connected_components(self) -> list[set[int]]:
         return list(nx.connected_components(self.graph))

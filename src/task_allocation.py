@@ -51,6 +51,11 @@ class TaskAllocator:
         # Böylece neredeyse eşit iki İHA'nın görevi sürekli el değiştirmesi önlenir.
         self.outbid_margin = outbid_margin
         self.knowledge: dict[int, AgentKnowledge] = {}
+        self._center_last_heard: dict[int, int] = {}
+        # Merkezi mimari: merkezin bildiği tamamlanmış görevler ve her İHA'nın
+        # bitirdiği (merkeze henüz bildirmemiş olabileceği) görevler
+        self._center_known_completed: set[int] = set()
+        self._done_by: dict[int, set[int]] = {}
         self._history: list[dict[int, AgentKnowledge]] = []
 
     @staticmethod
@@ -70,10 +75,16 @@ class TaskAllocator:
                 released.append(t.task_id)
         return released
 
-    def update_completions(self, uavs: list[UAV], broadcast: bool = True) -> int:
+    def update_completions(
+        self,
+        uavs: list[UAV],
+        broadcast: bool = True,
+        reachable: set[int] | None = None,
+    ) -> int:
         """
         Görev tamamlanmalarını işler.
-        broadcast=True  -> Merkezi mimari: merkez tamamlanmayı anında herkese bildirir.
+        broadcast=True  -> Merkezi mimari: merkez tamamlanmayı anında bildirir; ama
+                           yalnızca merkeze mesajla ulaşılabilen (reachable) İHA'lara.
         broadcast=False -> Dağıtık mimari: tamamlanmayı yalnızca görevi yapan İHA
                            (ve o noktanın yakınından geçenler) öğrenir; diğerleri
                            bunu komşu mesajlarıyla sonradan öğrenir.
@@ -89,11 +100,21 @@ class TaskAllocator:
                     t.completed = True
                     t.assigned_to = u.uav_id
                     newly_done += 1
-                    if broadcast:
-                        for other in active_uavs:
-                            if other.assigned_task_id == t.task_id:
-                                other.assigned_task_id = None
+                    self._done_by.setdefault(u.uav_id, set()).add(t.task_id)
+                    if u.assigned_task_id == t.task_id:
+                        u.assigned_task_id = None  # görevi yapan İHA bunu kendisi görür
                     break
+
+        if broadcast:
+            # Bağlı İHA'lar bitirdikleri görevleri merkeze bildirir (kopukken bitirilenler
+            # de bağlantı geri geldiğinde bildirilir); merkez de bağlı herkese iletir.
+            for u in active_uavs:
+                if reachable is None or u.uav_id in reachable:
+                    self._center_known_completed |= self._done_by.get(u.uav_id, set())
+            for other in active_uavs:
+                if reachable is None or other.uav_id in reachable:
+                    if other.assigned_task_id in self._center_known_completed:
+                        other.assigned_task_id = None
 
         if not broadcast:
             # Yerel gözlem: tamamlanmış bir görev noktasının yakınındaki İHA bunu görür
@@ -111,29 +132,49 @@ class TaskAllocator:
         uavs: list[UAV],
         comm: CommunicationNetwork,
         center_alive: bool = True,
+        reachable: set[int] | None = None,
+        step: int = 0,
     ) -> None:
         """
         Merkezi kontrol mimarisi:
-        Tüm aktif İHA'lar durumunu merkeze (lider/yer istasyonu) bildirir,
-        merkez global olarak en yakın görevleri atar.
-        Merkez devre dışı kalırsa (Single Point of Failure) yeni atama yapılamaz.
+        Merkeze (lider İHA) mesajla ulaşabilen İHA'lar durumunu merkeze bildirir,
+        merkez en yakın görevleri atar.
+        - Merkez devre dışı kalırsa (Single Point of Failure) yeni atama yapılamaz.
+        - Merkezle bağlantısı kopan İHA'lar yeni komut alamaz.
+        - Merkez, uzun süre haber alamadığı İHA'nın görevini boşa çıkarır
+          (arızalı mı yoksa sadece kopmuş mu, merkez bunu ayırt edemez).
         """
         if not center_alive:
             return
 
         active_uavs = [u for u in uavs if u.active]
+        if reachable is not None:
+            active_uavs = [u for u in active_uavs if u.uav_id in reachable]
         if not active_uavs:
             return
 
-        # Merkezi mimaride her adımda tüm ajanlardan merkeze telemetri + komut gider
+        # Merkezi mimaride her adımda bağlı ajanlardan merkeze telemetri + komut gider
         comm.message_count += 2 * len(active_uavs)
 
-        self.release_failed_tasks(uavs)
-        active_tasks = {t.task_id: t for t in self.tasks if not t.completed}
+        for u in active_uavs:
+            self._center_last_heard[u.uav_id] = step
+        for t in self.tasks:
+            if t.task_id in self._center_known_completed or t.assigned_to is None:
+                continue
+            last = self._center_last_heard.get(t.assigned_to)
+            if last is None or step - last > self.stale_timeout:
+                t.assigned_to = None  # bu İHA'dan haber yok: görevi başkasına ver
+
+        # Merkez yalnızca kendisine bildirilen tamamlanmaları bilir
+        active_tasks = {
+            t.task_id: t for t in self.tasks if t.task_id not in self._center_known_completed
+        }
 
         idle_uavs = [
             u for u in active_uavs
-            if u.assigned_task_id is None or u.assigned_task_id not in active_tasks
+            if u.assigned_task_id is None
+            or u.assigned_task_id not in active_tasks
+            or active_tasks[u.assigned_task_id].assigned_to != u.uav_id
         ]
         for u in idle_uavs:
             u.assigned_task_id = None
@@ -286,8 +327,11 @@ class TaskAllocator:
         architecture: str = "distributed",
         center_alive: bool = True,
         step: int = 0,
+        reachable: set[int] | None = None,
     ) -> None:
         if architecture == "centralized":
-            self.allocate_centralized(uavs, comm, center_alive=center_alive)
+            self.allocate_centralized(
+                uavs, comm, center_alive=center_alive, reachable=reachable, step=step
+            )
         else:
             self.allocate_distributed_cbba(uavs, comm, step=step)
