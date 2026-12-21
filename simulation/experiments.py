@@ -1,7 +1,19 @@
+"""
+Tüm deneyleri otomatik çalıştırır.
+
+Her deney senaryosu 10 farklı rastgele görev yerleşimiyle (seed 0-9) koşturulur;
+grafiklerde ORTALAMA ve hata çubuğu olarak STANDART SAPMA gösterilir.
+Böylece sonuçların tek bir şanslı/şanssız senaryoya bağlı olmadığı görülebilir.
+
+Çıktılar:
+  results/exp1_scalability.png ... results/exp6_partition.png
+  results/experiment_summary.csv  (her senaryo için ortalama ve sapma)
+"""
 from __future__ import annotations
 import csv
 import os
 import sys
+from dataclasses import replace
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT_DIR not in sys.path:
@@ -17,74 +29,121 @@ from src.simulator import SimConfig, SwarmSimulator
 RESULTS_DIR = os.path.join(ROOT_DIR, "results")
 os.makedirs(RESULTS_DIR, exist_ok=True)
 
+SEEDS = list(range(10))  # her senaryo için 10 farklı rastgele görev yerleşimi
+
+# CSV'ye yazılacak metrikler (ortalama + standart sapma)
+METRICS = [
+    "time_s",
+    "coverage_pct",
+    "completed_tasks",
+    "active_uavs",
+    "min_dist_m",
+    "collisions",
+    "avg_formation_error_m",
+    "messages",
+    "redundant_visits",
+    "idle_uav_s",
+]
+
 
 def run_case(label: str, cfg: SimConfig, rows: list[dict]) -> dict:
-    sim = SwarmSimulator(cfg)
-    res = sim.run_headless()
-    row = {"experiment": label, **res}
-    rows.append(row)
-    print(
-        f"[OK] {label:42s} | Süre: {res['time_s']:5.1f}s | "
-        f"Kapsama: %{res['coverage_pct']:5.1f} | Form.Hata: {res['avg_formation_error_m']:5.2f}m | "
-        f"Mesaj: {res['messages']}"
+    """Aynı ayarlarla senaryoyu her seed için çalıştırır, ortalama ve sapmayı döndürür."""
+    runs = [SwarmSimulator(replace(cfg, seed=sd)).run_headless() for sd in SEEDS]
+
+    stats: dict = {"experiment": label, "n_runs": len(runs)}
+    for m in METRICS:
+        values = np.array([r[m] for r in runs], dtype=float)
+        stats[m] = round(float(values.mean()), 2)
+        stats[f"{m}_std"] = round(float(values.std()), 2)
+    # Görevlerin tamamının bittiği koşu oranı
+    stats["full_success_pct"] = round(
+        100.0 * sum(r["coverage_pct"] >= 100.0 for r in runs) / len(runs), 1
     )
-    return res
+    # En kötü durum: tüm koşulardaki en küçük İHA arası mesafe
+    stats["min_dist_worst_m"] = round(min(r["min_dist_m"] for r in runs), 2)
+    rows.append(stats)
+
+    print(
+        f"[OK] {label:44s} | Süre: {stats['time_s']:5.1f}±{stats['time_s_std']:4.1f}s | "
+        f"Kapsama: %{stats['coverage_pct']:5.1f} | Çarpışma: {stats['collisions']:.1f} | "
+        f"Mesaj: {stats['messages']:7.0f}"
+    )
+    return stats
+
+
+def bar_with_error(ax, labels, stats_list, metric, color, title, ylim=None, ylabel=None):
+    means = [s[metric] for s in stats_list]
+    stds = [s[f"{metric}_std"] for s in stats_list]
+    ax.bar(labels, means, yerr=stds, capsize=5, color=color,
+           error_kw={"elinewidth": 1.2, "ecolor": "black", "alpha": 0.7})
+    ax.set_title(title, fontsize=10)
+    if ylim:
+        ax.set_ylim(*ylim)
+    if ylabel:
+        ax.set_ylabel(ylabel)
+    ax.grid(True, axis="y", alpha=0.3)
+
+
+def footnote(fig) -> None:
+    """Yerleşimi düzenler ve alt köşeye 'ortalama ± sapma' notunu ekler."""
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    fig.text(0.99, 0.01, f"Ortalama ± standart sapma, {len(SEEDS)} senaryo",
+             ha="right", va="bottom", fontsize=8, color="gray")
 
 
 def exp1_scalability(rows: list[dict]) -> None:
     uav_counts = [3, 5, 10, 20]
-    times, msgs = [], []
-    for n in uav_counts:
-        res = run_case(
+    stats = [
+        run_case(
             f"Exp1_Scalability_N={n}",
-            SimConfig(num_uavs=n, num_tasks=15, architecture="distributed", mode="fast_scan", failure_events=()),
+            SimConfig(num_uavs=n, num_tasks=15, architecture="distributed",
+                      mode="fast_scan", failure_events=()),
             rows,
         )
-        times.append(res["time_s"])
-        msgs.append(res["messages"])
+        for n in uav_counts
+    ]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.5))
-    ax1.plot(uav_counts, times, marker="o", linewidth=2, color="dodgerblue")
+    ax1.errorbar(uav_counts, [s["time_s"] for s in stats], yerr=[s["time_s_std"] for s in stats],
+                 marker="o", linewidth=2, capsize=5, color="dodgerblue")
     ax1.set_title("Ölçeklenebilirlik: Görev Tamamlanma Süresi")
+    ax1.set_xticks(uav_counts)
     ax1.set_xlabel("İHA Sayısı")
     ax1.set_ylabel("Süre (s)")
     ax1.grid(True, alpha=0.3)
 
-    ax2.plot(uav_counts, msgs, marker="s", linewidth=2, color="darkorange")
+    ax2.errorbar(uav_counts, [s["messages"] for s in stats], yerr=[s["messages_std"] for s in stats],
+                 marker="s", linewidth=2, capsize=5, color="darkorange")
     ax2.set_title("Ölçeklenebilirlik: Toplam Mesaj Sayısı")
+    ax2.set_xticks(uav_counts)
     ax2.set_xlabel("İHA Sayısı")
     ax2.set_ylabel("Mesaj Sayısı")
     ax2.grid(True, alpha=0.3)
 
-    plt.tight_layout()
+    footnote(fig)
     plt.savefig(os.path.join(RESULTS_DIR, "exp1_scalability.png"), dpi=150)
     plt.close()
 
 
 def exp2_formation_vs_fast_scan(rows: list[dict]) -> None:
     modes = [("fast_scan", "Hızlı Tarama"), ("formation", "V-Formasyonu")]
-    times, coverages, form_errs = [], [], []
-    for mode_key, _ in modes:
-        res = run_case(
+    stats = [
+        run_case(
             f"Exp2_Mode_{mode_key}",
-            SimConfig(num_uavs=6, num_tasks=12, architecture="distributed", mode=mode_key, failure_events=()),
+            SimConfig(num_uavs=6, num_tasks=12, architecture="distributed",
+                      mode=mode_key, failure_events=()),
             rows,
         )
-        times.append(res["time_s"])
-        coverages.append(res["coverage_pct"])
-        form_errs.append(res["avg_formation_error_m"])
+        for mode_key, _ in modes
+    ]
 
     labels = [m[1] for m in modes]
+    colors = ["steelblue", "seagreen"]
     fig, axes = plt.subplots(1, 3, figsize=(13, 4.2))
-    axes[0].bar(labels, times, color=["steelblue", "seagreen"])
-    axes[0].set_title("Görev Süresi (s)")
-    axes[1].bar(labels, coverages, color=["steelblue", "seagreen"])
-    axes[1].set_title("Alan Kapsama Oranı (%)")
-    axes[1].set_ylim(0, 110)
-    axes[2].bar(labels, form_errs, color=["steelblue", "seagreen"])
-    axes[2].set_title("Ort. Formasyon Hatası (m)")
-
-    plt.tight_layout()
+    bar_with_error(axes[0], labels, stats, "time_s", colors, "Görev Süresi (s)")
+    bar_with_error(axes[1], labels, stats, "coverage_pct", colors, "Alan Kapsama Oranı (%)", ylim=(0, 110))
+    bar_with_error(axes[2], labels, stats, "avg_formation_error_m", colors, "Ort. Formasyon Hatası (m)")
+    footnote(fig)
     plt.savefig(os.path.join(RESULTS_DIR, "exp2_formation_vs_fast_scan.png"), dpi=150)
     plt.close()
 
@@ -96,28 +155,28 @@ def exp3_centralized_vs_distributed(rows: list[dict]) -> None:
         ("Merkezi\n(Lider Arızası)", "centralized", ((25, 0),)),
         ("Dağıtık\n(Lider Arızası)", "distributed", ((25, 0),)),
     ]
-    coverages, msgs = [], []
-    for label, arch, fail in cases:
-        res = run_case(
+    stats = [
+        run_case(
             f"Exp3_{arch}_{'fail' if fail else 'ok'}",
-            SimConfig(num_uavs=6, num_tasks=12, architecture=arch, mode="fast_scan", failure_events=fail),
+            SimConfig(num_uavs=6, num_tasks=12, architecture=arch,
+                      mode="fast_scan", failure_events=fail),
             rows,
         )
-        coverages.append(res["coverage_pct"])
-        msgs.append(res["messages"])
+        for _, arch, fail in cases
+    ]
 
-    x_labels = [c[0] for c in cases]
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.5))
-    ax1.bar(x_labels, coverages, color=["#4c72b0", "#55a868", "#c44e52", "#55a868"])
-    ax1.set_title("Merkezi vs. Dağıtık: Hata Toleransı (Kapsama %)")
-    ax1.set_ylim(0, 110)
-    ax1.set_ylabel("Kapsama (%)")
-
-    ax2.bar(x_labels, msgs, color=["#4c72b0", "#55a868", "#c44e52", "#55a868"])
-    ax2.set_title("Merkezi vs. Dağıtık: İletişim Yükü")
-    ax2.set_ylabel("Toplam Mesaj Sayısı")
-
-    plt.tight_layout()
+    labels = [c[0] for c in cases]
+    colors = ["#4c72b0", "#55a868", "#c44e52", "#55a868"]
+    fig, axes = plt.subplots(1, 3, figsize=(16, 4.6))
+    bar_with_error(axes[0], labels, stats, "coverage_pct", colors,
+                   "Hata Toleransı: Kapsama (%)", ylim=(0, 110), ylabel="Kapsama (%)")
+    bar_with_error(axes[1], labels, stats, "time_s", colors,
+                   "Görev Süresi (s)", ylabel="Süre (s)")
+    bar_with_error(axes[2], labels, stats, "messages", colors,
+                   "İletişim Yükü: Toplam Mesaj", ylabel="Mesaj Sayısı")
+    for ax in axes:
+        ax.tick_params(axis="x", labelsize=9)
+    footnote(fig)
     plt.savefig(os.path.join(RESULTS_DIR, "exp3_centralized_vs_distributed.png"), dpi=150)
     plt.close()
 
@@ -126,30 +185,25 @@ def exp4_fault_tolerance(rows: list[dict]) -> None:
     scenarios = [
         ("Arıza Yok", ()),
         ("Lider Arızası\n(Adım 25)", ((25, 0),)),
-        ("Lider Arızası\n(Adım 70)", ((70, 0),)),
+        ("Lider Arızası\n(Adım 40)", ((40, 0),)),
         ("Çoklu Arıza\n(U0+U1)", ((25, 0), (50, 1))),
     ]
-    times, coverages = [], []
-    for label, fail in scenarios:
-        clean = label.replace("\n", "_")
-        res = run_case(
-            f"Exp4_Fault_{clean}",
-            SimConfig(num_uavs=6, num_tasks=12, architecture="distributed", mode="fast_scan", failure_events=fail),
+    stats = [
+        run_case(
+            f"Exp4_Fault_{label.replace(chr(10), '_')}",
+            SimConfig(num_uavs=6, num_tasks=12, architecture="distributed",
+                      mode="fast_scan", failure_events=fail),
             rows,
         )
-        times.append(res["time_s"])
-        coverages.append(res["coverage_pct"])
+        for label, fail in scenarios
+    ]
 
-    x_labels = [s[0] for s in scenarios]
+    labels = [s[0] for s in scenarios]
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 4.5))
-    ax1.bar(x_labels, coverages, color="teal")
-    ax1.set_title("Araç/Lider Kaybı: Görev Tamamlanma Oranı (%)")
-    ax1.set_ylim(0, 110)
-
-    ax2.bar(x_labels, times, color="coral")
-    ax2.set_title("Araç/Lider Kaybı: Görev Süresi (s)")
-
-    plt.tight_layout()
+    bar_with_error(ax1, labels, stats, "coverage_pct", "teal",
+                   "Araç/Lider Kaybı: Görev Tamamlanma Oranı (%)", ylim=(0, 110))
+    bar_with_error(ax2, labels, stats, "time_s", "coral", "Araç/Lider Kaybı: Görev Süresi (s)")
+    footnote(fig)
     plt.savefig(os.path.join(RESULTS_DIR, "exp4_fault_tolerance.png"), dpi=150)
     plt.close()
 
@@ -162,39 +216,27 @@ def exp5_comm_degradation(rows: list[dict]) -> None:
         ("Gecikme\nR=45m\nL=0, D=8", 45.0, 0.0, 8),
         ("Ağır Bozulma\nR=25m\nL=%40, D=8", 25.0, 0.4, 8),
     ]
-    form_errs, coverages = [], []
-    for label, comm_r, loss, delay in scenarios:
-        clean = label.split("\n")[0]
-        res = run_case(
-            f"Exp5_Comm_{clean}",
-            SimConfig(
-                num_uavs=6,
-                num_tasks=12,
-                architecture="distributed",
-                mode="formation",
-                comm_range=comm_r,
-                packet_loss=loss,
-                delay_steps=delay,
-                failure_events=(),
-            ),
+    stats = [
+        run_case(
+            f"Exp5_Comm_{label.split(chr(10))[0]}",
+            SimConfig(num_uavs=6, num_tasks=12, architecture="distributed", mode="formation",
+                      comm_range=comm_r, packet_loss=loss, delay_steps=delay, failure_events=()),
             rows,
         )
-        form_errs.append(res["avg_formation_error_m"])
-        coverages.append(res["coverage_pct"])
+        for label, comm_r, loss, delay in scenarios
+    ]
 
-    x_labels = [s[0] for s in scenarios]
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 4.8))
-    ax1.bar(x_labels, form_errs, color="indianred")
-    ax1.set_title("İletişim Bozulması: Ort. Formasyon Hatası (m)")
-    ax1.set_ylabel("Formasyon Hatası (m)")
-    ax1.tick_params(axis="x", labelsize=9)
-
-    ax2.bar(x_labels, coverages, color="slateblue")
-    ax2.set_title("İletişim Bozulması: Alan Kapsama Oranı (%)")
-    ax2.set_ylim(0, 110)
-    ax2.tick_params(axis="x", labelsize=9)
-
-    plt.tight_layout()
+    labels = [s[0] for s in scenarios]
+    fig, axes = plt.subplots(1, 3, figsize=(17, 4.8))
+    bar_with_error(axes[0], labels, stats, "avg_formation_error_m", "indianred",
+                   "Ort. Formasyon Hatası (m)", ylabel="Formasyon Hatası (m)")
+    bar_with_error(axes[1], labels, stats, "time_s", "darkkhaki", "Görev Süresi (s)", ylabel="Süre (s)")
+    bar_with_error(axes[2], labels, stats, "coverage_pct", "slateblue",
+                   "Alan Kapsama Oranı (%)", ylim=(0, 110))
+    for ax in axes:
+        ax.tick_params(axis="x", labelsize=8)
+    fig.suptitle("İletişim Bozulması (Formasyon Modu, Dağıtık)", fontsize=11)
+    footnote(fig)
     plt.savefig(os.path.join(RESULTS_DIR, "exp5_comm_degradation.png"), dpi=150)
     plt.close()
 
@@ -202,42 +244,27 @@ def exp5_comm_degradation(rows: list[dict]) -> None:
 def exp6_partition(rows: list[dict]) -> None:
     """
     Alt grup kopması: U3-U5 belirli bir süre U0-U2'den kopuk kalır, sonra yeniden birleşir.
-    Sonuçlar rastgele görev yerleşimine duyarlı olduğu için her senaryo 10 farklı
-    tohum (seed) ile koşturulur ve ortalaması alınır.
+    Dağıtık ve merkezi mimari aynı kopma senaryolarında karşılaştırılır.
     """
     group = (3, 4, 5)
-    seeds = range(10)
     scenarios = [
         ("Kopma Yok", ()),
         ("Kısa Kopma\n(5 s)", ((10, 30, group),)),
         ("Orta Kopma\n(12.5 s)", ((10, 60, group),)),
         ("Kalıcı Kopma", ((10, 10**6, group),)),
     ]
-    archs = [("distributed", "Dağıtık (CBBA)"), ("centralized", "Merkezi")]
-    metrics = ["time_s", "coverage_pct", "redundant_visits", "idle_uav_s"]
-    results: dict[str, dict[str, list[float]]] = {a: {m: [] for m in metrics} for a, _ in archs}
-
-    for arch, _ in archs:
-        for label, events in scenarios:
-            runs = [
-                SwarmSimulator(
-                    SimConfig(
-                        num_uavs=6, num_tasks=12, architecture=arch, mode="fast_scan",
-                        failure_events=(), partition_events=events, seed=sd,
-                    )
-                ).run_headless()
-                for sd in seeds
-            ]
-            avg = {k: float(np.mean([r[k] for r in runs])) for k in runs[0] if k != "done"}
-            clean = label.replace("\n", " ")
-            row = {"experiment": f"Exp6_Partition_{arch}_{clean}", **{k: round(v, 2) for k, v in avg.items()}, "done": True}
-            rows.append(row)
-            print(
-                f"[OK] {row['experiment']:42s} | Süre: {avg['time_s']:5.1f}s | Kapsama: %{avg['coverage_pct']:5.1f} | "
-                f"Boşa ziyaret: {avg['redundant_visits']:4.1f} | Boşta: {avg['idle_uav_s']:5.1f} İHA·s"
+    archs = [("distributed", "Dağıtık (CBBA)", "#55a868"), ("centralized", "Merkezi", "#4c72b0")]
+    stats: dict[str, list[dict]] = {}
+    for arch, _, _ in archs:
+        stats[arch] = [
+            run_case(
+                f"Exp6_Partition_{arch}_{label.replace(chr(10), ' ')}",
+                SimConfig(num_uavs=6, num_tasks=12, architecture=arch, mode="fast_scan",
+                          failure_events=(), partition_events=events),
+                rows,
             )
-            for m in metrics:
-                results[arch][m].append(avg[m])
+            for label, events in scenarios
+        ]
 
     x = np.arange(len(scenarios))
     w = 0.38
@@ -248,24 +275,26 @@ def exp6_partition(rows: list[dict]) -> None:
         "idle_uav_s": "Boşta Bekleme (İHA·saniye)",
     }
     fig, axes = plt.subplots(1, 3, figsize=(16, 4.6))
-    for ax, m in zip(axes, ["time_s", "redundant_visits", "idle_uav_s"]):
-        for k, (arch, name) in enumerate(archs):
-            ax.bar(x + (k - 0.5) * w, results[arch][m], w, label=name,
-                   color=["#55a868", "#4c72b0"][k])
+    for ax, m in zip(axes, titles):
+        for k, (arch, name, color) in enumerate(archs):
+            ax.bar(x + (k - 0.5) * w, [s[m] for s in stats[arch]], w,
+                   yerr=[s[f"{m}_std"] for s in stats[arch]], capsize=4,
+                   label=name, color=color,
+                   error_kw={"elinewidth": 1.1, "ecolor": "black", "alpha": 0.7})
         ax.set_xticks(x)
         ax.set_xticklabels(labels, fontsize=9)
         ax.set_title(titles[m], fontsize=10)
         ax.grid(True, axis="y", alpha=0.3)
     axes[0].legend()
-    fig.suptitle("Alt Grup Kopması (U3–U5 kopuk) — 10 senaryo ortalaması", fontsize=11)
-    plt.tight_layout()
+    fig.suptitle("Alt Grup Kopması (U3–U5 kopuk)", fontsize=11)
+    footnote(fig)
     plt.savefig(os.path.join(RESULTS_DIR, "exp6_partition.png"), dpi=150)
     plt.close()
 
 
 def main() -> None:
     rows: list[dict] = []
-    print("=== TÜM DENEYLER BAŞLATILIYOR ===\n")
+    print(f"=== TÜM DENEYLER BAŞLATILIYOR (her senaryo {len(SEEDS)} tekrar) ===\n")
     exp1_scalability(rows)
     exp2_formation_vs_fast_scan(rows)
     exp3_centralized_vs_distributed(rows)
