@@ -9,6 +9,7 @@ from src.formation import (
     generate_formation_offsets,
     compute_control_velocity,
     compute_formation_error,
+    assign_formation_slots,
 )
 
 
@@ -58,6 +59,9 @@ class SwarmSimulator:
         self.coverage_history: list[float] = []
         self.triggered_failures: set[tuple[int, int]] = set()
         self.event_log: list[str] = []
+        # Formasyon yer ataması: yalnızca aktif İHA kümesi değişince yeniden hesaplanır
+        self._slot_map: dict[int, np.ndarray] = {}
+        self._slot_members: tuple[int, ...] = ()
 
     def _create_scenario(self) -> tuple[list[UAV], list[Task]]:
         rng = np.random.default_rng(self.cfg.seed)
@@ -137,7 +141,17 @@ class SwarmSimulator:
         offsets = generate_formation_offsets(
             len(active_uavs), spacing=7.0, shape=self.cfg.formation_shape
         )
-        offset_map = {u.uav_id: offsets[i] for i, u in enumerate(active_uavs)}
+        members = tuple(u.uav_id for u in active_uavs)
+        if self.cfg.mode == "formation" and active_uavs:
+            # Arıza vb. ile sürü değiştiyse yerleri en yakınlık ilkesine göre yeniden dağıt
+            if members != self._slot_members:
+                anchor = np.mean([u.position for u in active_uavs], axis=0)
+                anchor = anchor - np.mean(offsets, axis=0)
+                self._slot_map = assign_formation_slots(active_uavs, offsets, anchor)
+                self._slot_members = members
+            offset_map = self._slot_map
+        else:
+            offset_map = {u.uav_id: offsets[i] for i, u in enumerate(active_uavs)}
 
         if uncompleted and active_uavs:
             if self.cfg.mode == "fast_scan":
@@ -199,7 +213,7 @@ class SwarmSimulator:
                 if d < self.cfg.collision_dist:
                     self.collisions += 1
 
-        form_err = compute_formation_error(active_uavs, offsets)
+        form_err = compute_formation_error(active_uavs, offset_map)
         self.form_errors.append(form_err)
         coverage = (completed_count / len(self.tasks)) * 100.0
         self.coverage_history.append(coverage)

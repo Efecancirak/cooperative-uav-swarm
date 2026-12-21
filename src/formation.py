@@ -35,6 +35,80 @@ def generate_formation_offsets(
     return offsets
 
 
+def _hungarian(cost: np.ndarray) -> list[int]:
+    """
+    Macar (Hungarian) algoritması — kare maliyet matrisinde toplam maliyeti
+    en küçük yapan birebir atamayı bulur. O(n^3); 20 İHA için anlık çalışır.
+    Dönüş: assignment[i] = i. satıra (İHA'ya) atanan sütun (formasyon yeri).
+    """
+    n = cost.shape[0]
+    INF = float("inf")
+    u = [0.0] * (n + 1)
+    v = [0.0] * (n + 1)
+    p = [0] * (n + 1)
+    way = [0] * (n + 1)
+    for i in range(1, n + 1):
+        p[0] = i
+        j0 = 0
+        minv = [INF] * (n + 1)
+        used = [False] * (n + 1)
+        while True:
+            used[j0] = True
+            i0, delta, j1 = p[j0], INF, 0
+            for j in range(1, n + 1):
+                if not used[j]:
+                    cur = cost[i0 - 1, j - 1] - u[i0] - v[j]
+                    if cur < minv[j]:
+                        minv[j], way[j] = cur, j0
+                    if minv[j] < delta:
+                        delta, j1 = minv[j], j
+            for j in range(n + 1):
+                if used[j]:
+                    u[p[j]] += delta
+                    v[j] -= delta
+                else:
+                    minv[j] -= delta
+            j0 = j1
+            if p[j0] == 0:
+                break
+        while True:
+            j1 = way[j0]
+            p[j0] = p[j1]
+            j0 = j1
+            if j0 == 0:
+                break
+    assignment = [0] * n
+    for j in range(1, n + 1):
+        assignment[p[j] - 1] = j - 1
+    return assignment
+
+
+def assign_formation_slots(
+    active_uavs: list[UAV],
+    offsets: list[np.ndarray],
+    anchor: np.ndarray,
+) -> dict[int, np.ndarray]:
+    """
+    Her İHA'yı formasyondaki kendisine en uygun yere atar.
+
+    Maliyet = İHA'nın mevcut konumu ile hedef yer (anchor + ofset) arasındaki
+    mesafenin KARESİ. Kareli mesafe toplamını en küçük yapan atamada İHA'ların
+    düz çizgi rotaları birbirini kesmez; bu da formasyona geçerken oluşan
+    çarpışmaları önler. (Eski yöntem İHA'ları ID sırasına göre yerleştiriyordu,
+    bu yüzden bazı İHA'lar birbirinin önünden geçmek zorunda kalıyordu.)
+    """
+    n = len(active_uavs)
+    if n == 0:
+        return {}
+    cost = np.zeros((n, n), dtype=float)
+    for i, u in enumerate(active_uavs):
+        for j, off in enumerate(offsets):
+            diff = u.position - (anchor + off)
+            cost[i, j] = float(diff @ diff)
+    assignment = _hungarian(cost)
+    return {u.uav_id: offsets[assignment[i]] for i, u in enumerate(active_uavs)}
+
+
 def compute_control_velocity(
     uav: UAV,
     active_uavs: list[UAV],
@@ -100,14 +174,23 @@ def compute_control_velocity(
 
 
 def compute_formation_error(
-    active_uavs: list[UAV], offsets: list[np.ndarray]
+    active_uavs: list[UAV], offset_map: dict[int, np.ndarray]
 ) -> float:
+    """
+    Ortalama formasyon hatası: her İHA'nın referans İHA'ya (ofseti sıfır olan
+    yer, yani formasyonun başı) göre gerçek ve istenen bağıl konumu arasındaki fark.
+    """
     if len(active_uavs) < 2:
         return 0.0
-    leader = active_uavs[0]
+    ref = next(
+        (u for u in active_uavs if np.allclose(offset_map[u.uav_id], 0.0)),
+        active_uavs[0],
+    )
     errors: list[float] = []
-    for i in range(1, len(active_uavs)):
-        actual_rel = active_uavs[i].position - leader.position
-        desired_rel = offsets[i] - offsets[0]
+    for u in active_uavs:
+        if u is ref:
+            continue
+        actual_rel = u.position - ref.position
+        desired_rel = offset_map[u.uav_id] - offset_map[ref.uav_id]
         errors.append(float(np.linalg.norm(actual_rel - desired_rel)))
     return float(np.mean(errors))
