@@ -57,7 +57,7 @@ git clone https://github.com/Efecancirak/cooperative-uav-swarm.git
 cd cooperative-uav-swarm
 pip install -r requirements.txt
 python simulation/run.py           # Canlı 3B simülasyon (lider arızası senaryosu dahil)
-python simulation/experiments.py   # 6 deneyi 10'ar tekrarla çalıştırır, results/ altına grafik ve CSV üretir (~15 s)
+python simulation/experiments.py   # 7 deneyi 10'ar tekrarla çalıştırır, results/ altına grafik ve CSV üretir (~15 s)
 ```
 
 ## 8. Testler, Deneyler ve Metrikler
@@ -72,10 +72,11 @@ Her senaryo 10 farklı rastgele görev yerleşimiyle çalıştırılır; grafikl
 | 4. Araç / lider kaybı | Arıza zamanı, çoklu arıza | Görev tamamlanma oranı, süre | Tüm senaryolarda %100; çoklu arızada süre +%10 |
 | 5. İletişim bozulması | Menzil, paket kaybı, gecikme | Formasyon hatası, süre, kapsama | Kayıp/menzil etkisiz; 2 s gecikme süreyi 2.5 katına çıkarır |
 | 6. Alt grup kopması | Kopma süresi, mimari | Süre, boşa ziyaret, boşta bekleme | Dağıtık zamanı, merkezi işi korur |
+| 7. İletişim bozulması (görev paylaşımı) | Menzil, paket kaybı, gecikme | Süre, boşa ziyaret, mesaj | Kayıp/menzil etkisiz; 2 s gecikme süreyi %55 uzatır, 20.5 boşa ziyaret |
 
-Metrikler: alan kapsama oranı, tam başarı oranı, görev süresi, formasyon hatası, en küçük İHA arası mesafe ve çarpışma sayısı, mesaj sayısı, boşa ziyaret, boşta bekleme. 270 koşunun hiçbirinde çarpışma yaşanmamıştır.
+Metrikler: alan kapsama oranı, tam başarı oranı, görev süresi, formasyon hatası, en küçük İHA arası mesafe ve çarpışma sayısı, mesaj sayısı, boşa ziyaret, boşta bekleme. 320 koşunun hiçbirinde çarpışma yaşanmamıştır.
 
-6 deneyin sonuç grafikleri (`exp1_scalability.png` – `exp6_partition.png`) ve özet veri tablosu (`experiment_summary.csv`) `results/` klasörüne, sayısal analizler ise `docs/report.md` dosyasına eklenmiştir.
+7 deneyin sonuç grafikleri (`exp1_scalability.png` – `exp7_comm_degradation_cbba.png`) ve özet veri tablosu (`experiment_summary.csv`) `results/` klasörüne, sayısal analizler ise `docs/report.md` dosyasına eklenmiştir.
 
 ## 9. Yol Haritası ve İlerleme Günlüğü
 
@@ -84,6 +85,7 @@ Metrikler: alan kapsama oranı, tam başarı oranı, görev süresi, formasyon h
 | 2026-11-22 | Repository oluşturuldu, konu seçildi | — | Temel simülasyon iskeleti |
 | 2026-12-19 | 3B simülasyon, Merkezi/CBBA görev dağıtımı, Consensus formasyon, APF çarpışma önleme, 5 deney grafiği ve proje raporu tamamlandı | Formasyon modunda çarpışma; CBBA ortak listeden global bilgi kullanıyor | Gerçek dağıtık CBBA ve formasyon düzeltmesi |
 | 2026-12-21 | Gerçek dağıtık CBBA (yerel bilgi tablosu, komşu mesajlaşması, zaman aşımıyla arıza tespiti); Macar algoritmasıyla formasyon yer ataması (çarpışma 0); alt grup kopması senaryosu (Deney 6); merkezi mimaride menzil kısıtı; tüm deneyler 10 tekrarla; rapor güncellendi | Gecikme formasyonu belirgin şekilde yavaşlatıyor | CV'lerin eklenmesi ve sunum hazırlığı |
+| 2026-12-22 | Deney 7: iletişim bozulmasının CBBA görev paylaşımına etkisi ölçüldü | Gecikme görev paylaşımında iş tekrarına yol açıyor (20.5 boşa ziyaret) | Rapor düzeltmeleri, kod temizliği, sunum hazırlığı |
 
 ## 10. Kaynaklar
 
@@ -101,7 +103,7 @@ README.md        Proje tanıtımı ve takip
 src/             Kaynak kodlar (uav, communication, task_allocation, formation, simulator)
 simulation/      Çalışan 3B simülasyon (run.py) ve otomatik deneyler (experiments.py)
 docs/            Proje raporu ve mimari diyagram (report.md)
-results/         6 deney grafiği (.png) ve özet tablo (experiment_summary.csv)
+results/         7 deney grafiği (.png) ve özet tablo (experiment_summary.csv)
 cv/              Tüm grup üyelerinin CV'leri
 requirements.txt Yazılım bağımlılıkları
 assets/          Görseller ve veri kaynakları

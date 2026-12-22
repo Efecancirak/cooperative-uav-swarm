@@ -39,7 +39,7 @@ flowchart LR
 | `src/formation.py` | Formasyon ofsetleri, Macar algoritmasıyla yer ataması, consensus + APF kontrol yasası |
 | `src/simulator.py` | Simülasyon döngüsü, arıza/kopma olayları, metrikler |
 | `simulation/run.py` | Canlı 3B animasyon |
-| `simulation/experiments.py` | 6 deneyin her birini 10 tekrarla otomatik koşturma, grafik ve CSV üretimi |
+| `simulation/experiments.py` | 7 deneyin her birini 10 tekrarla otomatik koşturma, grafik ve CSV üretimi |
 
 ---
 
@@ -90,7 +90,7 @@ Formasyondaki $N$ yere ($\boldsymbol{\delta}_1 \dots \boldsymbol{\delta}_N$) İH
 
 $$\pi^* = \arg\min_{\pi} \sum_{i} \Vert \mathbf{p}_i - (\mathbf{a} + \boldsymbol{\delta}_{\pi(i)}) \Vert^2$$
 
-Bu problem Macar algoritmasıyla (Kuhn, 1955) $O(N^3)$ sürede çözülür. Kareli maliyetle yapılan optimal atamada İHA'ların düz çizgi rotaları birbirini kesmez; bu da formasyona geçişte oluşan çarpışmaları önler. Atama, aktif İHA kümesi değiştiğinde (ör. arıza) yeniden hesaplanır. Önceki sürümde İHA'lar yerlere ID sırasıyla yerleştiriliyordu ve bu, formasyon modunda çarpışmalara yol açıyordu (bkz. Bölüm 5.7).
+Bu problem Macar algoritmasıyla (Kuhn, 1955) $O(N^3)$ sürede çözülür. Kareli maliyetle yapılan optimal atamada İHA'ların düz çizgi rotaları birbirini kesmez; bu da formasyona geçişte oluşan çarpışmaları önler. Atama, aktif İHA kümesi değiştiğinde (ör. arıza) yeniden hesaplanır. Önceki sürümde İHA'lar yerlere ID sırasıyla yerleştiriliyordu ve bu, formasyon modunda çarpışmalara yol açıyordu (bkz. Bölüm 5.8).
 
 #### Kontrol Yasası
 Her İHA'nın istenen hız vektörü üç bileşenin toplamıdır:
@@ -145,7 +145,7 @@ Her senaryo 10 farklı rastgele görev yerleşimiyle (seed 0–9) koşturulmuş,
 
 **Ortak parametreler:** 100×100×40 m 3B alan, $\Delta t = 0.25\,\text{s}$, $v_{\max} = 8.0\,\text{m/s}$, $d_{\text{safe}} = 6.0\,\text{m}$, çarpışma eşiği $2\,\text{m}$, varsayılan iletişim menzili $R_{\text{comm}} = 45\,\text{m}$, en fazla 350 adım (87.5 s). Aksi belirtilmedikçe 6 İHA ve 12 gözlem noktası kullanılmıştır. Her satır 10 tekrarın ortalaması ± standart sapmasıdır.
 
-**Genel güvenlik sonucu:** 6 deneydeki toplam 270 koşunun hiçbirinde çarpışma yaşanmamıştır. En kötü durumda iki İHA arasındaki mesafe 3.43 m'ye inmiştir (Deney 5, ağır bozulma). Bu değer çarpışma eşiğinin üzerinde, ancak 6 m'lik güvenli mesafenin altındadır; yani APF güvenlik bölgesine kısa süreli girişlere izin verip araçları ayırabilmektedir.
+**Genel güvenlik sonucu:** 7 deneydeki toplam 320 koşunun hiçbirinde çarpışma yaşanmamıştır. En kötü durumda iki İHA arasındaki mesafe 2.28 m'ye inmiştir (Deney 7, ağır bozulma). Bu değer 2 m'lik çarpışma eşiğinin üzerinde ama ona çok yakındır; 6 m'lik güvenli mesafenin ise oldukça altındadır. APF güvenlik bölgesine girişlere izin verip araçları ayırabilmektedir, ancak iletişim gecikmesi altında güvenlik payının belirgin şekilde daraldığı görülmektedir.
 
 ### 5.1. Deney 1: Ölçeklenebilirlik (3, 5, 10, 20 İHA, 15 Görev, Dağıtık)
 
@@ -236,7 +236,29 @@ U3–U5, 10. adımdan itibaren U0–U2'den koparılmıştır. Kısa kopma 5 s, o
 
 Bu sonuç, gerçek bir saha görevi için temel bir ödünleşimi gösterir: dağıtık mimari **zamanı**, merkezi mimari **işi** korur. Pratikte zaman kritik olduğu için dağıtık yaklaşım tercih edilmiş, iş tekrarı ise kabul edilebilir bir bedel olarak değerlendirilmiştir.
 
-### 5.7. Geliştirme Sürecinde Düzeltilen Sorunlar
+### 5.7. Deney 7: İletişim Bozulmasının Görev Paylaşımına Etkisi (6 İHA, 12 Görev, Hızlı Tarama, Dağıtık)
+
+Deney 5 ile aynı iletişim koşulları kullanılmıştır; orada formasyon, burada CBBA görev paylaşımı ölçülmüştür. CBBA tabloları da aynı paket kaybına ve gecikmeye maruz kalır.
+
+| İletişim Koşulu | Görev Süresi (s) | Kapsama (%) | Boşa Ziyaret | Toplam Mesaj | En Küçük Mesafe (m) |
+|---|---:|---:|---:|---:|---:|
+| İdeal (R=60 m) | 15.1 ± 1.8 | 100.0 | 0.0 | 2702 ± 282 | 4.63 |
+| Kısa Menzil (R=20 m) | 15.1 ± 1.8 | 100.0 | 0.0 | 1598 ± 269 | 4.63 |
+| Paket Kaybı (%40) | 15.3 ± 1.8 | 100.0 | 0.0 | 1851 ± 174 | 4.58 |
+| Gecikme (8 adım = 2 s) | 23.4 ± 4.8 | 100.0 | 20.5 ± 3.8 | 4079 ± 929 | 2.74 |
+| Ağır Bozulma (R=25 m, %40, 2 s) | 24.1 ± 4.2 | 100.0 | 22.5 ± 4.0 | 2873 ± 708 | 2.28 |
+
+![İletişim Bozulması - CBBA](../results/exp7_comm_degradation_cbba.png)
+
+**Yorum:** Görevlerin tamamı her koşulda bitmiştir; ancak koşullar görev paylaşımını çok farklı etkiler:
+
+- **Paket kaybı ve kısa menzil** neredeyse hiç etki yaratmamıştır. Kısa menzilde ağ ortalama 1.6 parçaya bölünmüş ve aynı göreve aynı anda talip olan İHA durumu ideal koşula göre yaklaşık 1.8 kat artmıştır; buna rağmen hiç boşa ziyaret olmamıştır. Bunun nedeni CBBA çatışmalarının yerel olmasıdır: aynı göreve giden iki İHA hedefe yaklaştıkça birbirinin menziline girer ve çatışma göreve varmadan çözülür. Paket kaybında ise her adımda yeni tablo gönderildiği için kaybolan bilgi bir sonraki adımda telafi edilir.
+- **Gecikme** asıl etkili bozulmadır: görev süresi %55 uzamış ve koşu başına ortalama 20.5 boşa ziyaret oluşmuştur. Simülasyon kayıtlarına göre gecikmede aynı göreve aynı anda talip olan İHA durumu ideal koşulun yaklaşık 9 katına çıkmakta ve İHA'lar, bitmiş olduğunu henüz öğrenmedikleri görevlere doğru uçmaya devam etmektedir. Yani hem teklif çatışmalarının çözümü hem de "görev tamamlandı" bilgisinin yayılması gecikmektedir.
+- Gecikmede birden fazla İHA aynı noktaya yöneldiği için en küçük İHA arası mesafe 2.28 m'ye kadar düşmüştür. Bu, tüm deneylerdeki en dar güvenlik payıdır.
+
+Deney 5 ile birlikte okunduğunda sonuç tutarlıdır: hem formasyon hem görev paylaşımı için sistemin en zayıf noktası **iletişim gecikmesidir**; menzil ve paket kaybına karşı ise sistem dayanıklıdır.
+
+### 5.8. Geliştirme Sürecinde Düzeltilen Sorunlar
 
 | Sorun | Belirti | Çözüm |
 |---|---|---|
@@ -254,7 +276,7 @@ Bu sonuç, gerçek bir saha görevi için temel bir ödünleşimi gösterir: da�
 
 **Gecikme:** Yönsüz bir grafikte tüm bağlantılarda eşit $\tau$ gecikmesi olduğunda, temel konsensüs protokolünün kararlı kalması için $\tau < \pi / (2\lambda_{\max})$ koşulu gerekir; burada $\lambda_{\max}$ Laplasyenin en büyük özdeğeridir (Olfati-Saber ve Murray, 2004). Komşu sayısı ve kontrol kazancı arttıkça izin verilen gecikme küçülür. Bu projedeki kontrol yasası bu sınırın doğrudan uygulandığı saf konsensüs değildir (hedef çekim ve itme terimleri de vardır), ancak gözlenen davranış aynı mekanizmayı gösterir: gecikmeli bilgi, sistemin hızını düşürmekte ve salınım üretmektedir. Pratik çıkarım, gecikme arttıkça $k_{\text{form}}$ kazancının düşürülmesi veya komşu konumlarının hız bilgisiyle ileri tahmin edilmesidir.
 
-**Görev dağıtımı:** CBBA'nın çatışmasız bir atamaya yakınsaması için de bilginin tüm ağa yayılması gerekir. Bu süre ağ çapıyla (bir İHA'dan diğerine en fazla kaç atlamada ulaşıldığı) orantılı olarak uzar; Choi vd. (2009) bunun için görev sayısına ve ağ çapına bağlı bir üst sınır verir. Gecikme her atlamanın süresini uzattığı için yakınsama da yavaşlar; bu nedenle zaman aşımı süresi $T_{\text{stale}}$ gecikmeyle birlikte büyütülmüştür. Ağ alt gruplara bölündüğünde yakınsama ancak grup içinde mümkündür; gruplar arası çatışmalar bağlantı geri gelene kadar çözülemez (Deney 6).
+**Görev dağıtımı:** CBBA'nın çatışmasız bir atamaya yakınsaması için de bilginin tüm ağa yayılması gerekir. Bu süre ağ çapıyla (bir İHA'dan diğerine en fazla kaç atlamada ulaşıldığı) orantılı olarak uzar; Choi vd. (2009) bunun için görev sayısına ve ağ çapına bağlı bir üst sınır verir. Gecikme her atlamanın süresini uzattığı için yakınsama da yavaşlar; bu nedenle zaman aşımı süresi $T_{\text{stale}}$ gecikmeyle birlikte büyütülmüştür. Deney 7 bu etkiyi doğrudan göstermektedir: 2 s gecikmede çatışmalar ve tamamlanma bilgisi geç yayıldığı için koşu başına ortalama 20.5 boşa ziyaret oluşmuştur. Ağ alt gruplara bölündüğünde yakınsama ancak grup içinde mümkündür; gruplar arası çatışmalar bağlantı geri gelene kadar çözülemez (Deney 6).
 
 ---
 
@@ -269,12 +291,12 @@ Bu sonuç, gerçek bir saha görevi için temel bir ödünleşimi gösterir: da�
 
 ## 8. Sonuç ve Gelecek Çalışmalar
 
-Geliştirilen 3B çoklu İHA simülasyonunda dağıtık CBBA görev paylaşımı, Macar algoritmasıyla formasyon yer ataması ve konsensüs + APF tabanlı hareket kontrolü bir arada çalışmaktadır. 270 koşuluk deney setinde:
+Geliştirilen 3B çoklu İHA simülasyonunda dağıtık CBBA görev paylaşımı, Macar algoritmasıyla formasyon yer ataması ve konsensüs + APF tabanlı hareket kontrolü bir arada çalışmaktadır. 320 koşuluk deney setinde:
 
 - Hiç çarpışma yaşanmamıştır.
 - Lider arızasında dağıtık mimari görevlerin tamamını bitirirken merkezi mimari %65'te kalmıştır.
 - Dağıtık mimari bu dayanıklılığı daha yüksek iletişim yükü ve kopma durumunda iş tekrarı karşılığında sağlamaktadır.
-- Paket kaybı ve kısa menzil formasyonu az etkilerken, gecikme sistemin en zayıf noktası olarak öne çıkmıştır.
+- Paket kaybı ve kısa menzil hem formasyonu hem görev paylaşımını az etkilerken, gecikme sistemin en zayıf noktası olarak öne çıkmıştır: formasyonda görev süresini 2.5 katına çıkarmış, görev paylaşımında ise iş tekrarına ve güvenlik payının daralmasına yol açmıştır.
 
 Gelecek çalışmalar:
 - Gecikmeye karşı komşu konumlarının hız bilgisiyle ileri tahmini

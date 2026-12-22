@@ -6,7 +6,7 @@ grafiklerde ORTALAMA ve hata çubuğu olarak STANDART SAPMA gösterilir.
 Böylece sonuçların tek bir şanslı/şanssız senaryoya bağlı olmadığı görülebilir.
 
 Çıktılar:
-  results/exp1_scalability.png ... results/exp6_partition.png
+  results/exp1_scalability.png ... results/exp7_comm_degradation_cbba.png
   results/experiment_summary.csv  (her senaryo için ortalama ve sapma)
 """
 from __future__ import annotations
@@ -292,6 +292,44 @@ def exp6_partition(rows: list[dict]) -> None:
     plt.close()
 
 
+def exp7_comm_degradation_cbba(rows: list[dict]) -> None:
+    """
+    İletişim bozulmasının DAĞITIK GÖREV PAYLAŞIMINA (CBBA, hızlı tarama modu) etkisi.
+    Deney 5 ile aynı iletişim koşulları kullanılır; orada formasyon, burada görev
+    dağıtımı ölçülür. CBBA tabloları da paket kaybına ve gecikmeye maruz kalır.
+    """
+    scenarios = [
+        ("İdeal\nR=60m\nL=0, D=0", 60.0, 0.0, 0),
+        ("Kısa Menzil\nR=20m\nL=0, D=0", 20.0, 0.0, 0),
+        ("Paket Kaybı\nR=45m\nL=%40, D=0", 45.0, 0.4, 0),
+        ("Gecikme\nR=45m\nL=0, D=8", 45.0, 0.0, 8),
+        ("Ağır Bozulma\nR=25m\nL=%40, D=8", 25.0, 0.4, 8),
+    ]
+    stats = [
+        run_case(
+            f"Exp7_CBBA_Comm_{label.split(chr(10))[0]}",
+            SimConfig(num_uavs=6, num_tasks=12, architecture="distributed", mode="fast_scan",
+                      comm_range=comm_r, packet_loss=loss, delay_steps=delay, failure_events=()),
+            rows,
+        )
+        for label, comm_r, loss, delay in scenarios
+    ]
+
+    labels = [s[0] for s in scenarios]
+    fig, axes = plt.subplots(1, 3, figsize=(17, 4.8))
+    bar_with_error(axes[0], labels, stats, "time_s", "darkkhaki", "Görev Süresi (s)", ylabel="Süre (s)")
+    bar_with_error(axes[1], labels, stats, "redundant_visits", "indianred",
+                   "Boşa Ziyaret (başkasının bitirdiği göreve gitme)", ylabel="Adet")
+    bar_with_error(axes[2], labels, stats, "messages", "slateblue",
+                   "Toplam Mesaj", ylabel="Mesaj Sayısı")
+    for ax in axes:
+        ax.tick_params(axis="x", labelsize=8)
+    fig.suptitle("İletişim Bozulması (Hızlı Tarama, Dağıtık CBBA Görev Paylaşımı)", fontsize=11)
+    footnote(fig)
+    plt.savefig(os.path.join(RESULTS_DIR, "exp7_comm_degradation_cbba.png"), dpi=150)
+    plt.close()
+
+
 def main() -> None:
     rows: list[dict] = []
     print(f"=== TÜM DENEYLER BAŞLATILIYOR (her senaryo {len(SEEDS)} tekrar) ===\n")
@@ -301,6 +339,7 @@ def main() -> None:
     exp4_fault_tolerance(rows)
     exp5_comm_degradation(rows)
     exp6_partition(rows)
+    exp7_comm_degradation_cbba(rows)
 
     csv_path = os.path.join(RESULTS_DIR, "experiment_summary.csv")
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
@@ -308,7 +347,7 @@ def main() -> None:
         writer.writeheader()
         writer.writerows(rows)
 
-    print(f"\nTamamlandı! 6 grafik ve özet tablo '{RESULTS_DIR}' klasörüne kaydedildi.")
+    print(f"\nTamamlandı! 7 grafik ve özet tablo '{RESULTS_DIR}' klasörüne kaydedildi.")
 
 
 if __name__ == "__main__":
