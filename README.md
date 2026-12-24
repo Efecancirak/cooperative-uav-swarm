@@ -57,6 +57,9 @@ git clone https://github.com/Efecancirak/cooperative-uav-swarm.git
 cd cooperative-uav-swarm
 pip install -r requirements.txt
 python simulation/run.py           # Canlı 3B simülasyon (lider arızası senaryosu dahil)
+python simulation/run.py --partition                 # Alt grup kopması: kopan bağlantılar kırmızı çizilir
+python simulation/run.py --partition --centralized   # Aynı kopma, merkezi mimaride
+python simulation/run.py --formation circle          # Formasyon modu (v, line, circle)
 python simulation/experiments.py   # 8 deneyi 10'ar tekrarla çalıştırır, results/ altına grafik ve CSV üretir (yaklaşık yarım dakika)
 ```
 
@@ -87,7 +90,7 @@ Metrikler: alan kapsama oranı, tam başarı oranı, görev süresi, formasyon h
 | 2026-12-19 | 3B simülasyon, Merkezi/CBBA görev dağıtımı, Consensus formasyon, APF çarpışma önleme, 5 deney grafiği ve proje raporu tamamlandı | Formasyon modunda çarpışma; CBBA ortak listeden global bilgi kullanıyor | Gerçek dağıtık CBBA ve formasyon düzeltmesi |
 | 2026-12-21 | Gerçek dağıtık CBBA (yerel bilgi tablosu, komşu mesajlaşması, zaman aşımıyla arıza tespiti); Macar algoritmasıyla formasyon yer ataması (çarpışma 0); alt grup kopması senaryosu (Deney 6); merkezi mimaride menzil kısıtı; tüm deneyler 10 tekrarla; rapor güncellendi | Gecikme formasyonu belirgin şekilde yavaşlatıyor | CV'lerin eklenmesi ve sunum hazırlığı |
 | 2026-12-22 | Deney 7: iletişim bozulmasının CBBA görev paylaşımına etkisi ölçüldü | Gecikme görev paylaşımında iş tekrarına yol açıyor (20.5 boşa ziyaret) | Rapor düzeltmeleri, kod temizliği, sunum hazırlığı |
-| 2026-12-24 | Deney 1'e merkezi mimari eklendi; Deney 8: formasyonun İHA sayısına ve İHA kaybına uyumu ölçüldü | 10 İHA'lı V, alan sınırında bozuluyor (1.07 m hata) | Rapor düzeltmeleri, ekran görüntüleri, sunum hazırlığı |
+| 2026-12-24 | Deney 1'e merkezi mimari eklendi; Deney 8: formasyonun İHA sayısına ve İHA kaybına uyumu ölçüldü; canlı simülasyonda iletişim kopması görselleştirildi | 10 İHA'lı V, alan sınırında bozuluyor (1.07 m hata) | Rapor düzeltmeleri, ekran görüntüleri, sunum hazırlığı |
 
 ## 10. Kaynaklar
 

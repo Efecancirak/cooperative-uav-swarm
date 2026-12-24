@@ -1,4 +1,15 @@
+"""
+Canlı 3B simülasyon.
+
+Örnek kullanım:
+  python simulation/run.py                          lider arızası (varsayılan)
+  python simulation/run.py --partition              alt grup kopması (U3, U4, U5)
+  python simulation/run.py --partition --centralized   aynı kopma, merkezi mimaride
+  python simulation/run.py --formation circle       daire formasyonu (v, line, circle)
+  python simulation/run.py --no-fault               arızasız uçuş
+"""
 from __future__ import annotations
+import argparse
 import os
 import sys
 
@@ -8,33 +19,90 @@ if ROOT_DIR not in sys.path:
 
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
+from matplotlib.lines import Line2D
 import numpy as np
 
 from src.simulator import SimConfig, SwarmSimulator
 
 
-def main() -> None:
-    # Sunumda hızlıca değiştirebileceğin senaryo ayarları:
-    cfg = SimConfig(
+# Alt grup kopması senaryosu: (başlangıç adımı, bitiş adımı, kopan İHA'lar)
+PARTITION_EVENT = (10, 60, (3, 4, 5))
+LEADER_FAILURE = (35, 0)       # 35. adımda UAV-0 (lider) arızalanır
+RECONNECT_NOTICE_STEPS = 20    # "bağlantı geri geldi" yazısının ekranda kalma süresi (adım)
+
+COLOR_LINK = "gray"            # çalışan bağlantı
+COLOR_BLOCKED = "red"          # menzil içinde olduğu halde kopuk bağlantı
+COLOR_ISOLATED = "purple"      # kopan alt gruptaki İHA
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="İHA sürüsü canlı 3B simülasyonu")
+    parser.add_argument("--partition", action="store_true",
+                        help="alt grup kopması: U3-U5 bir süre diğerleriyle haberleşemez")
+    parser.add_argument("--centralized", action="store_true",
+                        help="merkezi mimari (varsayılan: dağıtık)")
+    parser.add_argument("--formation", choices=["v", "line", "circle"],
+                        help="formasyon modunda uç (varsayılan: hızlı tarama)")
+    parser.add_argument("--fault", action=argparse.BooleanOptionalAction, default=None,
+                        help="lider arızası (varsayılan: açık, --partition ile kapalı)")
+    parser.add_argument("--seed", type=int, default=42, help="görev yerleşimi (varsayılan: 42)")
+    return parser.parse_args()
+
+
+def build_config(args: argparse.Namespace) -> SimConfig:
+    # --partition tek başına kullanılınca yalnızca kopma görünsün diye arıza kapatılır
+    fault = args.fault if args.fault is not None else not args.partition
+    return SimConfig(
         num_uavs=6,
         num_tasks=12,
-        architecture="distributed",   # "distributed" veya "centralized"
-        mode="fast_scan",             # "fast_scan" veya "formation"
-        formation_shape="v",          # "v", "line", "circle"
+        architecture="centralized" if args.centralized else "distributed",
+        mode="formation" if args.formation else "fast_scan",
+        formation_shape=args.formation or "v",
         comm_range=45.0,
         packet_loss=0.0,
         delay_steps=0,
-        failure_events=((35, 0),),    # 35. adımda UAV-0 (Lider) arızalanır; () yaparsan arıza yok
-        partition_events=(),          # Alt grup kopması örneği: ((10, 60, (3, 4, 5)),)
+        failure_events=(LEADER_FAILURE,) if fault else (),
+        partition_events=(PARTITION_EVENT,) if args.partition else (),
         max_steps=350,
-        seed=42,
+        seed=args.seed,
     )
+
+
+def blocked_links(sim: SwarmSimulator) -> list[tuple[int, int]]:
+    """Menzil içinde olduğu halde alt grup kopması yüzünden haberleşemeyen İHA çiftleri."""
+    group = sim.comm.isolated_group
+    if not group:
+        return []
+    active = [u for u in sim.uavs if u.active]
+    return [
+        (a.uav_id, b.uav_id)
+        for i, a in enumerate(active)
+        for b in active[i + 1:]
+        if (a.uav_id in group) != (b.uav_id in group)
+        and float(np.linalg.norm(a.position - b.position)) <= sim.comm.comm_range
+    ]
+
+
+def main() -> None:
+    cfg = build_config(parse_args())
 
     sim = SwarmSimulator(cfg)
 
     fig = plt.figure(figsize=(10, 7))
     ax = fig.add_subplot(111, projection="3d")
-    view_state = {"init": False, "printed_logs": 0}
+    view_state = {"init": False, "printed_logs": 0, "last_group": set(), "reconnect_step": None}
+
+    # Kopma uyarısı: 3B alan her karede silindiği için figürün üzerinde durur
+    banner = fig.text(0.5, 0.865, "", ha="center", va="top", fontsize=13, fontweight="bold", color="white")
+    if cfg.partition_events:
+        fig.legend(
+            handles=[
+                Line2D([], [], color=COLOR_LINK, linestyle="--", label="Bağlantı var"),
+                Line2D([], [], color=COLOR_BLOCKED, linestyle="--", label="Bağlantı kopuk"),
+                Line2D([], [], color=COLOR_ISOLATED, marker="o", linestyle="", label="Kopan alt grup"),
+            ],
+            loc="lower left", fontsize=9,
+        )
 
     def update(_frame: int) -> None:
         summary = sim.step()
@@ -64,8 +132,31 @@ def main() -> None:
             p1, p2 = uav_by_id[id1].position, uav_by_id[id2].position
             ax.plot(
                 [p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]],
-                linestyle="--", color="gray", alpha=0.4, linewidth=0.8,
+                linestyle="--", color=COLOR_LINK, alpha=0.4, linewidth=0.8,
             )
+
+        # Kopan bağlantılar (kırmızı) ve ekran uyarısı
+        isolated = set(sim.comm.isolated_group)
+        for id1, id2 in blocked_links(sim):
+            p1, p2 = uav_by_id[id1].position, uav_by_id[id2].position
+            ax.plot(
+                [p1[0], p2[0]], [p1[1], p2[1]], [p1[2], p2[2]],
+                linestyle="--", color=COLOR_BLOCKED, alpha=0.75, linewidth=1.3,
+            )
+        if view_state["last_group"] and not isolated:
+            view_state["reconnect_step"] = sim.step_count
+        view_state["last_group"] = isolated
+        reconnect = view_state["reconnect_step"]
+        if isolated:
+            names = ", ".join(f"U{i}" for i in sorted(isolated))
+            banner.set_text(f"İLETİŞİM KOPTU: {names}")
+            banner.set_bbox({"facecolor": "firebrick", "edgecolor": "none", "boxstyle": "round,pad=0.4"})
+        elif reconnect is not None and sim.step_count - reconnect < RECONNECT_NOTICE_STEPS:
+            banner.set_text("BAĞLANTI GERİ GELDİ")
+            banner.set_bbox({"facecolor": "seagreen", "edgecolor": "none", "boxstyle": "round,pad=0.4"})
+        else:
+            banner.set_text("")
+            banner.set_bbox(None)
 
         # Görev noktaları
         for t in sim.tasks:
@@ -84,7 +175,10 @@ def main() -> None:
         for u in sim.uavs:
             if u.active:
                 trail = np.array(u.trajectory)
-                color = "darkorange" if u.is_leader else "dodgerblue"
+                if u.uav_id in isolated:
+                    color = COLOR_ISOLATED
+                else:
+                    color = "darkorange" if u.is_leader else "dodgerblue"
                 marker = "*" if u.is_leader else "o"
                 size = 130 if u.is_leader else 60
                 ax.plot(trail[:, 0], trail[:, 1], trail[:, 2], color=color, alpha=0.45, linewidth=1.2)
