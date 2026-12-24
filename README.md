@@ -1,8 +1,8 @@
 # Cooperative UAV Swarm with Distributed Task Allocation and Formation Control
 
-**Ders:** Robot Tasarım ve Uygulamaları (2026–2027)
-**Konu No:** 21 — Multi-UAV Coordination
-**Grup ID:** G__
+**Ders:** Robot Tasarım ve Uygulamaları (2026–2027)  
+**Konu No:** 21 — Multi-UAV Coordination  
+**Grup ID:** G17
 
 ## 1. Grup Üyeleri
 
@@ -53,17 +53,38 @@ Algılama/Durum (uav.py) → İletişim (communication.py) → Görev Dağıtım
 ## 7. Kurulum ve Çalıştırma
 
 ```bash
-git clone https://github.com/Efecancirak/cooperative-uav-swarm.git
+git clone [https://github.com/Efecancirak/cooperative-uav-swarm.git](https://github.com/Efecancirak/cooperative-uav-swarm.git)
 cd cooperative-uav-swarm
 pip install -r requirements.txt
-python simulation/run.py           # Canlı 3B simülasyon (lider arızası senaryosu dahil)
+python simulation/run.py                             # Canlı 3B simülasyon (lider arızası senaryosu dahil)
 python simulation/run.py --partition                 # Alt grup kopması: kopan bağlantılar kırmızı çizilir
 python simulation/run.py --partition --centralized   # Aynı kopma, merkezi mimaride
 python simulation/run.py --formation circle          # Formasyon modu (v, line, circle)
-python simulation/experiments.py   # 8 deneyi 10'ar tekrarla çalıştırır, results/ altına grafik ve CSV üretir (yaklaşık yarım dakika)
+python simulation/experiments.py                     # 8 deneyi 10'ar tekrarla çalıştırır, results/ altına grafik ve CSV üretir
 ```
 
-## 8. Testler, Deneyler ve Metrikler
+## 8. 3B Simülasyon Görselleri
+
+### Hata Toleransı ve İletişim Kopması (`fast_scan`)
+
+| Dağıtık Mimari — Lider Arızası (Kesintisiz Devam) | Merkezi Mimari — Lider Arızası (Tek Hata Noktası) |
+| :---: | :---: |
+| ![Dağıtık Mimari Lider Arızası](assets/sim_distributed_fault.png) | ![Merkezi Mimari Lider Arızası](assets/sim_centralized_fail.png) |
+| U0 devre dışı kalınca U1 liderliği devralır; görev paylaşımı ve tarama kesintisiz sürer (`0` çarpışma). | Koordinatör U0 düşünce yeni görev atanamaz; 44. saniyede %75 kapsamada kilitlenir. |
+
+| Alt Grup İletişim Kopması (`--partition`) | Çizgi Formasyonu (6 İHA) |
+| :---: | :---: |
+| ![Alt Grup Kopması](assets/sim_partition.png) | ![Çizgi Formasyonu](assets/sim_line_formation.png) |
+| U3–U5 kopunca kesilen bağlantılar kırmızı, kopuk alt grup mor gösterilir; iki grup yerel olarak taramayı sürdürür. | 6 İHA'nın `0.0 m` formasyon hatası ve `0` çarpışmayla senkronize çizgi uçuşu. |
+
+### Formasyon Kontrolü (`formation`)
+
+| V-Formasyonu (10 İHA) | Daire Formasyonu (12 İHA) |
+| :---: | :---: |
+| ![V-Formasyonu](assets/sim_v_formation.png) | ![Daire Formasyonu](assets/sim_circle_formation.png) |
+| 10 İHA'nın Macar algoritmasıyla yer atanmış V düzeni (`0.24 m` formasyon hatası, `0` çarpışma). | 12 İHA'nın `0.0 m` formasyon hatası ve tam bağlı komşuluk grafiğiyle senkronize dönüşü. |
+
+## 9. Testler, Deneyler ve Metrikler
 
 Her senaryo 10 farklı rastgele görev yerleşimiyle çalıştırılır; grafiklerde ortalama ± standart sapma gösterilir.
 
@@ -82,7 +103,7 @@ Metrikler: alan kapsama oranı, tam başarı oranı, görev süresi, formasyon h
 
 8 deneyin sonuç grafikleri (`exp1_scalability.png` – `exp8_formation_adaptation.png`) ve özet veri tablosu (`experiment_summary.csv`) `results/` klasörüne, sayısal analizler ise `docs/report.md` dosyasına eklenmiştir.
 
-## 9. Yol Haritası ve İlerleme Günlüğü
+## 10. Yol Haritası ve İlerleme Günlüğü
 
 | Tarih | Yapılan Çalışma | Mevcut Durum / Sorun | Sonraki Adım |
 |---|---|---|---|
@@ -90,9 +111,9 @@ Metrikler: alan kapsama oranı, tam başarı oranı, görev süresi, formasyon h
 | 2026-12-19 | 3B simülasyon, Merkezi/CBBA görev dağıtımı, Consensus formasyon, APF çarpışma önleme, 5 deney grafiği ve proje raporu tamamlandı | Formasyon modunda çarpışma; CBBA ortak listeden global bilgi kullanıyor | Gerçek dağıtık CBBA ve formasyon düzeltmesi |
 | 2026-12-21 | Gerçek dağıtık CBBA (yerel bilgi tablosu, komşu mesajlaşması, zaman aşımıyla arıza tespiti); Macar algoritmasıyla formasyon yer ataması (çarpışma 0); alt grup kopması senaryosu (Deney 6); merkezi mimaride menzil kısıtı; tüm deneyler 10 tekrarla; rapor güncellendi | Gecikme formasyonu belirgin şekilde yavaşlatıyor | CV'lerin eklenmesi ve sunum hazırlığı |
 | 2026-12-22 | Deney 7: iletişim bozulmasının CBBA görev paylaşımına etkisi ölçüldü | Gecikme görev paylaşımında iş tekrarına yol açıyor (20.5 boşa ziyaret) | Rapor düzeltmeleri, kod temizliği, sunum hazırlığı |
-| 2026-12-24 | Deney 1'e merkezi mimari eklendi; Deney 8: formasyonun İHA sayısına ve İHA kaybına uyumu ölçüldü; canlı simülasyonda iletişim kopması görselleştirildi | 10 İHA'lı V, alan sınırında bozuluyor (1.07 m hata) | Rapor düzeltmeleri, ekran görüntüleri, sunum hazırlığı |
+| 2026-12-24 | Deney 1'e merkezi mimari eklendi; Deney 8: formasyonun İHA sayısına ve İHA kaybına uyumu ölçüldü; canlı simülasyonda iletişim kopması görselleştirildi; 3B simülasyon ekran görüntüleri `README.md` dosyasına eklendi | 10 İHA'lı V, alan sınırında bozuluyor (1.07 m hata) | Rapor düzeltmeleri, CV'lerin eklenmesi ve sunum hazırlığı |
 
-## 10. Kaynaklar
+## 11. Kaynaklar
 
 1. Olfati-Saber, R., Fax, J. A., Murray, R. M. — "Consensus and Cooperation in Networked Multi-Agent Systems", Proceedings of the IEEE, 2007.
 2. Olfati-Saber, R., Murray, R. M. — "Consensus Problems in Networks of Agents with Switching Topology and Time-Delays", IEEE Transactions on Automatic Control, 2004.
@@ -104,13 +125,13 @@ Metrikler: alan kapsama oranı, tam başarı oranı, görev süresi, formasyon h
 ## Klasör Düzeni
 
 ```
-README.md        Proje tanıtımı ve takip
+README.md        Proje tanıtımı, simülasyon görselleri ve takip
 src/             Kaynak kodlar (uav, communication, task_allocation, formation, simulator)
 simulation/      Çalışan 3B simülasyon (run.py) ve otomatik deneyler (experiments.py)
 docs/            Proje raporu ve mimari diyagram (report.md)
 results/         8 deney grafiği (.png) ve özet tablo (experiment_summary.csv)
 cv/              Tüm grup üyelerinin CV'leri
 requirements.txt Yazılım bağımlılıkları
-assets/          Görseller ve veri kaynakları
-references/      Araştırma kaynakları ve referanslar
+assets/          3B simülasyon ekran görüntüleri (.png)
+references/      Araştırma kaynakları ve kaynakça özeti (references.md)
 ```
