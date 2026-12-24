@@ -39,7 +39,7 @@ flowchart LR
 | `src/formation.py` | Formasyon ofsetleri, Macar algoritmasıyla yer ataması, consensus + APF kontrol yasası |
 | `src/simulator.py` | Simülasyon döngüsü, arıza/kopma olayları, metrikler |
 | `simulation/run.py` | Canlı 3B animasyon |
-| `simulation/experiments.py` | 7 deneyin her birini 10 tekrarla otomatik koşturma, grafik ve CSV üretimi |
+| `simulation/experiments.py` | 8 deneyin her birini 10 tekrarla otomatik koşturma, grafik ve CSV üretimi |
 
 ---
 
@@ -90,7 +90,7 @@ Formasyondaki $N$ yere ($\boldsymbol{\delta}_1 \dots \boldsymbol{\delta}_N$) İH
 
 $$\pi^* = \arg\min_{\pi} \sum_{i} \Vert \mathbf{p}_i - (\mathbf{a} + \boldsymbol{\delta}_{\pi(i)}) \Vert^2$$
 
-Bu problem Macar algoritmasıyla (Kuhn, 1955) $O(N^3)$ sürede çözülür. Kareli maliyetle yapılan optimal atamada İHA'ların düz çizgi rotaları birbirini kesmez; bu da formasyona geçişte oluşan çarpışmaları önler. Atama, aktif İHA kümesi değiştiğinde (ör. arıza) yeniden hesaplanır. Önceki sürümde İHA'lar yerlere ID sırasıyla yerleştiriliyordu ve bu, formasyon modunda çarpışmalara yol açıyordu (bkz. Bölüm 5.8).
+Bu problem Macar algoritmasıyla (Kuhn, 1955) $O(N^3)$ sürede çözülür. Kareli maliyetle yapılan optimal atamada İHA'ların düz çizgi rotaları birbirini kesmez; bu da formasyona geçişte oluşan çarpışmaları önler. Atama, aktif İHA kümesi değiştiğinde (ör. arıza) yeniden hesaplanır. Önceki sürümde İHA'lar yerlere ID sırasıyla yerleştiriliyordu ve bu, formasyon modunda çarpışmalara yol açıyordu (bkz. Bölüm 5.9).
 
 #### Kontrol Yasası
 Her İHA'nın istenen hız vektörü üç bileşenin toplamıdır:
@@ -131,7 +131,7 @@ Her senaryo 10 farklı rastgele görev yerleşimiyle (seed 0–9) koşturulmuş,
 | **İletişim yükü** | Düşük: yalnızca merkezle telemetri/komut | Yüksek: her komşuya her adımda tablo | Arızasız durumda dağıtık yaklaşık %43 daha fazla mesaj üretti (Deney 3) |
 | **İletişim altyapısı** | Tüm İHA'lar merkeze (çok atlamalı) ulaşmalı | Yalnızca yerel komşu haberleşmesi yeterli | Kopmada merkezi tarafta kopan grup boşta kaldı (Deney 6) |
 | **Bilgi tutarlılığı** | Tek karar noktası, iş tekrarı az | Kopma sırasında iş tekrarı olabilir | Kalıcı kopmada dağıtık 8.7, merkezi 2.8 boşa ziyaret (Deney 6) |
-| **Ölçeklenebilirlik** | Merkezde hesaplama/haberleşme darboğazı | Hesaplama paralel; mesaj sayısı yoğun ağda hızla artar | 20 İHA'da ~20.000 mesaj (Deney 1) |
+| **Ölçeklenebilirlik** | Mesaj yükü daha yavaş artar; büyük sürüde görev süresi biraz daha uzun | Büyük sürüde daha hızlı; mesaj sayısı yoğun ağda hızla artar | 20 İHA'da dağıtık 10.7 s ve 19.983 mesaj, merkezi 12.3 s ve 8.845 mesaj (Deney 1) |
 
 **Seçim:** Görev sürekliliği ve kopmalara dayanıklılık öncelikli olduğu için dağıtık mimari ana yöntem olarak seçilmiştir. Bunun bedeli daha yüksek iletişim yükü ve kopma sırasında iş tekrarıdır.
 
@@ -145,20 +145,30 @@ Her senaryo 10 farklı rastgele görev yerleşimiyle (seed 0–9) koşturulmuş,
 
 **Ortak parametreler:** 100×100×40 m 3B alan, $\Delta t = 0.25\,\text{s}$, $v_{\max} = 8.0\,\text{m/s}$, $d_{\text{safe}} = 6.0\,\text{m}$, çarpışma eşiği $2\,\text{m}$, varsayılan iletişim menzili $R_{\text{comm}} = 45\,\text{m}$, en fazla 350 adım (87.5 s). Aksi belirtilmedikçe 6 İHA ve 12 gözlem noktası kullanılmıştır. Her satır 10 tekrarın ortalaması ± standart sapmasıdır.
 
-**Genel güvenlik sonucu:** 7 deneydeki toplam 320 koşunun hiçbirinde çarpışma yaşanmamıştır. En kötü durumda iki İHA arasındaki mesafe 2.28 m'ye inmiştir (Deney 7, ağır bozulma). Bu değer 2 m'lik çarpışma eşiğinin üzerinde ama ona çok yakındır; 6 m'lik güvenli mesafenin ise oldukça altındadır. APF güvenlik bölgesine girişlere izin verip araçları ayırabilmektedir, ancak iletişim gecikmesi altında güvenlik payının belirgin şekilde daraldığı görülmektedir.
+**Genel güvenlik sonucu:** 8 deneydeki toplam 410 koşunun hiçbirinde çarpışma yaşanmamıştır. En kötü durumda iki İHA arasındaki mesafe 2.28 m'ye inmiştir (Deney 7, ağır bozulma). Bu değer 2 m'lik çarpışma eşiğinin üzerinde ama ona çok yakındır; 6 m'lik güvenli mesafenin ise oldukça altındadır. APF güvenlik bölgesine girişlere izin verip araçları ayırabilmektedir, ancak iletişim gecikmesi altında güvenlik payının belirgin şekilde daraldığı görülmektedir.
 
-### 5.1. Deney 1: Ölçeklenebilirlik (3, 5, 10, 20 İHA, 15 Görev, Dağıtık)
+### 5.1. Deney 1: Ölçeklenebilirlik, Merkezi vs. Dağıtık (3, 5, 10, 20 İHA, 15 Görev)
 
-| İHA Sayısı | Görev Süresi (s) | Kapsama (%) | Toplam Mesaj | Boşta Bekleme (İHA·s) |
-|---:|---:|---:|---:|---:|
-| 3 | 20.3 ± 2.4 | 100.0 | 661 ± 111 | 3.9 |
-| 5 | 17.0 ± 1.9 | 100.0 | 1879 ± 250 | 11.6 |
-| 10 | 13.2 ± 1.0 | 100.0 | 6389 ± 455 | 31.8 |
-| 20 | 10.7 ± 0.7 | 100.0 | 19983 ± 1081 | 111.9 |
+| İHA Sayısı | Mimari | Görev Süresi (s) | Kapsama (%) | Toplam Mesaj | Boşta Bekleme (İHA·s) |
+|---:|---|---:|---:|---:|---:|
+| 3 | Dağıtık | 20.3 ± 2.4 | 100.0 | 661 ± 111 | 3.9 |
+| 3 | Merkezi | 21.8 ± 3.3 | 100.0 | 739 ± 132 | 6.8 |
+| 5 | Dağıtık | 17.0 ± 1.9 | 100.0 | 1879 ± 250 | 11.6 |
+| 5 | Merkezi | 17.2 ± 2.2 | 100.0 | 1305 ± 176 | 12.7 |
+| 10 | Dağıtık | 13.2 ± 1.0 | 100.0 | 6389 ± 455 | 31.8 |
+| 10 | Merkezi | 14.6 ± 1.8 | 100.0 | 3468 ± 363 | 45.2 |
+| 20 | Dağıtık | 10.7 ± 0.7 | 100.0 | 19983 ± 1081 | 111.9 |
+| 20 | Merkezi | 12.3 ± 0.8 | 100.0 | 8845 ± 642 | 151.6 |
 
 ![Ölçeklenebilirlik](../results/exp1_scalability.png)
 
-**Yorum:** İHA sayısı 3'ten 10'a çıkınca görev süresi %35 kısalmış, 10'dan 20'ye çıkınca ise yalnızca %19 kısalmıştır. Bunun nedeni, 15 görevlik sabit iş yükünde 20 İHA'nın bir kısmının görevsiz kalmasıdır (boşta bekleme 112 İHA·s). Mesaj sayısı ise İHA sayısının 6.7 katına çıkmasına karşılık yaklaşık 30 katına çıkmıştır ($\approx N^{1.8}$). Sabit alanda İHA yoğunluğu arttıkça her İHA'nın komşu sayısı da arttığı için yük $O(N^2)$'ye yaklaşmaktadır. Daha büyük sürülerde komşu sayısını sınırlayan (ör. en yakın $k$ komşu) bir iletişim politikası gerekecektir.
+**Yorum:**
+
+- **Görev süresi:** İki mimari de İHA sayısı arttıkça hızlanır, ancak kazanç giderek azalır. Dağıtık mimaride 3'ten 10 İHA'ya çıkmak süreyi %35, 10'dan 20'ye çıkmak yalnızca %19 kısaltır; çünkü 15 görevlik sabit iş yükünde İHA'ların bir kısmı görevsiz kalır. 3 ve 5 İHA'da iki mimari arasındaki fark standart sapmanın içindedir. 20 İHA'da ise dağıtık mimari yaklaşık %13 daha hızlıdır ve 10 senaryonun 10'unda da önde bitirmiştir.
+- **Mesaj yükü:** Dağıtık mimaride mesaj sayısı yaklaşık $N^{1.8}$, merkezi mimaride yaklaşık $N^{1.3}$ ile artar. 20 İHA'da dağıtık mimari 2.3 kat daha fazla mesaj üretir. Dağıtık yapıda her İHA tablosunu bütün komşularına gönderir; sabit alanda sürü yoğunlaştıkça komşu sayısı da artar. Merkezi yapıda ise İHA başına bir telemetri ve bir komut mesajı eklenir.
+- **Sonuç:** Dağıtık mimari süre açısından, merkezi mimari iletişim yükü açısından daha iyi ölçeklenir. Daha büyük sürülerde dağıtık mimarinin komşu sayısını sınırlayan (ör. en yakın $k$ komşu) bir iletişim politikasına ihtiyacı olacaktır.
+
+**Sayım notu:** Konum paylaşımı mesajları her iki mimaride de sayılmıştır. Merkezi mimaride çok atlamalı bir komut, geçtiği ara İHA sayısından bağımsız olarak tek mesaj sayılır; bu nedenle merkezi mimarinin gerçek yükü burada verilenden yüksek olabilir. Merkezdeki hesaplama yükü ölçülmemiştir.
 
 ### 5.2. Deney 2: Formasyon vs. Hızlı Tarama (6 İHA, 12 Görev, Dağıtık)
 
@@ -258,7 +268,29 @@ Deney 5 ile aynı iletişim koşulları kullanılmıştır; orada formasyon, bur
 
 Deney 5 ile birlikte okunduğunda sonuç tutarlıdır: hem formasyon hem görev paylaşımı için sistemin en zayıf noktası **iletişim gecikmesidir**; menzil ve paket kaybına karşı ise sistem dayanıklıdır.
 
-### 5.8. Geliştirme Sürecinde Düzeltilen Sorunlar
+### 5.8. Deney 8: Formasyonun İHA Sayısına Uyumu (12 Görev, V-Formasyonu, Dağıtık)
+
+Önce formasyon 4, 6 ve 10 İHA ile ölçülmüş, sonra 6 İHA'lı sürü görev sırasında İHA kaybetmiştir: U0 (lider) 10. saniyede, ikinci senaryoda ayrıca U1 15. saniyede. Kayıptan sonra kalan İHA'lar daha küçük bir V'ye geçer ve yerler Macar algoritmasıyla yeniden dağıtılır.
+
+| Senaryo | Görev Süresi (s) | Kapsama (%) | Ort. Formasyon Hatası (m) | Toplam Mesaj | En Küçük Mesafe (m) |
+|---|---:|---:|---:|---:|---:|
+| 4 İHA | 32.9 ± 4.9 | 100.0 | 0.13 ± 0.02 | 796 ± 117 | 6.67 |
+| 6 İHA | 32.1 ± 5.0 | 100.0 | 0.27 ± 0.04 | 1940 ± 302 | 5.89 |
+| 10 İHA | 32.2 ± 5.3 | 100.0 | 1.07 ± 0.33 | 5085 ± 819 | 4.87 |
+| 6 → 5 İHA (lider kaybı) | 32.7 ± 5.3 | 100.0 | 0.33 ± 0.05 | 1517 ± 212 | 5.88 |
+| 6 → 4 İHA (iki kayıp) | 34.2 ± 3.8 | 100.0 | 0.42 ± 0.04 | 1267 ± 91 | 5.88 |
+
+![Formasyonun İHA Sayısına Uyumu](../results/exp8_formation_adaptation.png)
+
+**Yorum:**
+
+- **İHA eklemek formasyonu hızlandırmaz.** Görev süresi 4, 6 ve 10 İHA'da yaklaşık 32–33 s'dir; çünkü bütün grup görevleri sırayla birlikte ziyaret eder. Deney 1'deki hızlı taramada ise İHA sayısı arttıkça süre kısalır. Formasyon ile hızlı tarama arasındaki temel fark budur.
+- **Büyük formasyonda hata artar (0.13 → 1.07 m).** 10 İHA'lı V yaklaşık 70 m genişliğindedir ve 100 m'lik alanın kenarına yakın görevlerde sınıra dayanır. Kayıtlara göre formasyon kurulduktan sonra hata, bir İHA sınırdayken ortalama 1.37 m, diğer anlarda 0.03 m'dir. Yani hatanın kaynağı kontrol yasası değil, formasyonun alana sığmamasıdır.
+- **İHA kaybında formasyon toparlanır.** Lider kaybında hata anlık olarak 4.1 m'ye çıkar ve ortalama 1.4 s'de (en uzun 2.25 s) 0.5 m'nin altına iner. İkinci kayıpta bu süre ortalama 1.5 s'dir. Bütün koşularda görevler tamamlanmış ve çarpışma yaşanmamıştır.
+
+**Kısıt:** Formasyon modunda kayıp anında bilinir ve yeni yerler bütün aktif İHA'ların konumu kullanılarak dağıtılır. Bu nedenle ölçülen süre yalnızca yeniden dizilme süresidir, arızanın fark edilme süresini içermez. Görev paylaşımında ise arıza, $T_{\text{stale}}$ zaman aşımıyla fark edilir (Deney 4).
+
+### 5.9. Geliştirme Sürecinde Düzeltilen Sorunlar
 
 | Sorun | Belirti | Çözüm |
 |---|---|---|
@@ -291,11 +323,12 @@ Deney 5 ile birlikte okunduğunda sonuç tutarlıdır: hem formasyon hem görev 
 
 ## 8. Sonuç ve Gelecek Çalışmalar
 
-Geliştirilen 3B çoklu İHA simülasyonunda dağıtık CBBA görev paylaşımı, Macar algoritmasıyla formasyon yer ataması ve konsensüs + APF tabanlı hareket kontrolü bir arada çalışmaktadır. 320 koşuluk deney setinde:
+Geliştirilen 3B çoklu İHA simülasyonunda dağıtık CBBA görev paylaşımı, Macar algoritmasıyla formasyon yer ataması ve konsensüs + APF tabanlı hareket kontrolü bir arada çalışmaktadır. 410 koşuluk deney setinde:
 
 - Hiç çarpışma yaşanmamıştır.
 - Lider arızasında dağıtık mimari görevlerin tamamını bitirirken merkezi mimari %65'te kalmıştır.
-- Dağıtık mimari bu dayanıklılığı daha yüksek iletişim yükü ve kopma durumunda iş tekrarı karşılığında sağlamaktadır.
+- Dağıtık mimari bu dayanıklılığı daha yüksek iletişim yükü ve kopma durumunda iş tekrarı karşılığında sağlamaktadır. 20 İHA'da görevi yaklaşık %13 daha hızlı bitirmiş, ancak 2.3 kat daha fazla mesaj üretmiştir.
+- V-formasyonu 4–10 İHA'ya uyum sağlamış, İHA kaybından sonra ortalama 1.5 s içinde yeniden kurulmuştur.
 - Paket kaybı ve kısa menzil hem formasyonu hem görev paylaşımını az etkilerken, gecikme sistemin en zayıf noktası olarak öne çıkmıştır: formasyonda görev süresini 2.5 katına çıkarmış, görev paylaşımında ise iş tekrarına ve güvenlik payının daralmasına yol açmıştır.
 
 Gelecek çalışmalar:

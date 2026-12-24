@@ -6,7 +6,7 @@ grafiklerde ORTALAMA ve hata çubuğu olarak STANDART SAPMA gösterilir.
 Böylece sonuçların tek bir şanslı/şanssız senaryoya bağlı olmadığı görülebilir.
 
 Çıktılar:
-  results/exp1_scalability.png ... results/exp7_comm_degradation_cbba.png
+  results/exp1_scalability.png ... results/exp8_formation_adaptation.png
   results/experiment_summary.csv  (her senaryo için ortalama ve sapma)
 """
 from __future__ import annotations
@@ -92,34 +92,42 @@ def footnote(fig) -> None:
 
 
 def exp1_scalability(rows: list[dict]) -> None:
+    """Dağıtık ve merkezi mimarinin İHA sayısıyla nasıl ölçeklendiğini karşılaştırır."""
     uav_counts = [3, 5, 10, 20]
-    stats = [
-        run_case(
-            f"Exp1_Scalability_N={n}",
-            SimConfig(num_uavs=n, num_tasks=15, architecture="distributed",
-                      mode="fast_scan", failure_events=()),
-            rows,
-        )
-        for n in uav_counts
+    archs = [
+        ("distributed", "Dağıtık (CBBA)", "#55a868", "o"),
+        ("centralized", "Merkezi", "#4c72b0", "s"),
     ]
+    panels = [
+        ("time_s", "Görev Tamamlanma Süresi", "Süre (s)"),
+        ("messages", "Toplam Mesaj Sayısı", "Mesaj Sayısı"),
+        ("idle_uav_s", "Boşta Bekleme", "İHA·saniye"),
+    ]
+    fig, axes = plt.subplots(1, 3, figsize=(16, 4.6))
+    for arch, name, color, marker in archs:
+        stats = [
+            run_case(
+                f"Exp1_Scalability_{arch}_N={n}",
+                SimConfig(num_uavs=n, num_tasks=15, architecture=arch,
+                          mode="fast_scan", failure_events=()),
+                rows,
+            )
+            for n in uav_counts
+        ]
+        for ax, (metric, _, _) in zip(axes, panels):
+            ax.errorbar(uav_counts, [s[metric] for s in stats],
+                        yerr=[s[f"{metric}_std"] for s in stats],
+                        marker=marker, linewidth=2, capsize=5, color=color, label=name)
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.5))
-    ax1.errorbar(uav_counts, [s["time_s"] for s in stats], yerr=[s["time_s_std"] for s in stats],
-                 marker="o", linewidth=2, capsize=5, color="dodgerblue")
-    ax1.set_title("Ölçeklenebilirlik: Görev Tamamlanma Süresi")
-    ax1.set_xticks(uav_counts)
-    ax1.set_xlabel("İHA Sayısı")
-    ax1.set_ylabel("Süre (s)")
-    ax1.grid(True, alpha=0.3)
-
-    ax2.errorbar(uav_counts, [s["messages"] for s in stats], yerr=[s["messages_std"] for s in stats],
-                 marker="s", linewidth=2, capsize=5, color="darkorange")
-    ax2.set_title("Ölçeklenebilirlik: Toplam Mesaj Sayısı")
-    ax2.set_xticks(uav_counts)
-    ax2.set_xlabel("İHA Sayısı")
-    ax2.set_ylabel("Mesaj Sayısı")
-    ax2.grid(True, alpha=0.3)
-
+    for ax, (_, title, ylabel) in zip(axes, panels):
+        ax.set_title(title, fontsize=10)
+        ax.set_xticks(uav_counts)
+        ax.set_xlabel("İHA Sayısı")
+        ax.set_ylabel(ylabel)
+        ax.set_ylim(bottom=0)
+        ax.grid(True, alpha=0.3)
+    axes[0].legend()
+    fig.suptitle("Ölçeklenebilirlik: Merkezi ve Dağıtık Mimari (15 görev)", fontsize=11)
     footnote(fig)
     plt.savefig(os.path.join(RESULTS_DIR, "exp1_scalability.png"), dpi=150)
     plt.close()
@@ -330,6 +338,76 @@ def exp7_comm_degradation_cbba(rows: list[dict]) -> None:
     plt.close()
 
 
+RECOVERY_THRESHOLD_M = 0.5  # formasyon hatası bunun altına inince "toparlandı" sayılır
+
+
+def exp8_formation_adaptation(rows: list[dict]) -> None:
+    """
+    Formasyonun İHA sayısına uyumu:
+      a) farklı sürü büyüklükleri (4, 6, 10 İHA)
+      b) görev sırasında İHA kaybı: kalan İHA'lar daha küçük bir V'ye geçer
+    """
+    scenarios = [
+        ("4 İHA", 4, ()),
+        ("6 İHA", 6, ()),
+        ("10 İHA", 10, ()),
+        ("6→5 İHA\n(lider kaybı)", 6, ((40, 0),)),
+        ("6→4 İHA\n(iki kayıp)", 6, ((40, 0), (60, 1))),
+    ]
+    stats = []
+    curves = []
+    for label, n, fail in scenarios:
+        cfg = SimConfig(num_uavs=n, num_tasks=12, architecture="distributed",
+                        mode="formation", failure_events=fail)
+        stats.append(run_case(f"Exp8_Formation_{label.replace(chr(10), ' ')}", cfg, rows))
+        if not fail:
+            continue
+
+        # Arıza sonrası toparlanma: hatanın zaman içindeki değişimi
+        histories = []
+        for sd in SEEDS:
+            sim = SwarmSimulator(replace(cfg, seed=sd))
+            sim.run_headless()
+            histories.append(sim.form_errors)
+        for step, uav_id in fail:
+            peaks = [h[step] for h in histories]
+            recovery = [
+                next(k for k, e in enumerate(h[step:]) if e < RECOVERY_THRESHOLD_M) * cfg.dt
+                for h in histories
+            ]
+            print(f"     U{uav_id} kaybı (adım {step}): hata {np.mean(peaks):.2f} m'ye çıktı, "
+                  f"{np.mean(recovery):.2f}±{np.std(recovery):.2f} s'de toparlandı "
+                  f"(en uzun {max(recovery):.2f} s)")
+        shortest = min(len(h) for h in histories)
+        curves.append((label.replace("\n", " "), fail, cfg.dt,
+                       np.mean([h[:shortest] for h in histories], axis=0)))
+
+    labels = [s[0] for s in scenarios]
+    colors = ["#4c72b0"] * 3 + ["#c44e52"] * 2
+    fig, axes = plt.subplots(1, 3, figsize=(17, 4.8))
+    bar_with_error(axes[0], labels, stats, "time_s", colors, "Görev Süresi (s)", ylabel="Süre (s)")
+    bar_with_error(axes[1], labels, stats, "avg_formation_error_m", colors,
+                   "Ort. Formasyon Hatası (m)", ylabel="Hata (m)")
+    for ax in axes[:2]:
+        ax.tick_params(axis="x", labelsize=8)
+
+    for (name, _, dt, mean_err), color, style in zip(curves, ["#dd8452", "#c44e52"], ["-", "--"]):
+        axes[2].plot(np.arange(len(mean_err)) * dt, mean_err, style, color=color, linewidth=2, label=name)
+    for step, uav_id in scenarios[-1][2]:
+        axes[2].axvline(step * SimConfig().dt, color="gray", linestyle=":", linewidth=1)
+        axes[2].text(step * SimConfig().dt + 0.3, 6.6, f"U{uav_id} kaybı", fontsize=8, color="dimgray")
+    axes[2].set_title("Arıza Sonrası Toparlanma (10 senaryo ortalaması)", fontsize=10)
+    axes[2].set_xlabel("Zaman (s)")
+    axes[2].set_ylabel("Formasyon Hatası (m)")
+    axes[2].set_ylim(bottom=0)
+    axes[2].grid(True, alpha=0.3)
+    axes[2].legend(fontsize=8, loc="center right")
+    fig.suptitle("V-Formasyonunun İHA Sayısına Uyumu", fontsize=11)
+    footnote(fig)
+    plt.savefig(os.path.join(RESULTS_DIR, "exp8_formation_adaptation.png"), dpi=150)
+    plt.close()
+
+
 def main() -> None:
     rows: list[dict] = []
     print(f"=== TÜM DENEYLER BAŞLATILIYOR (her senaryo {len(SEEDS)} tekrar) ===\n")
@@ -340,6 +418,7 @@ def main() -> None:
     exp5_comm_degradation(rows)
     exp6_partition(rows)
     exp7_comm_degradation_cbba(rows)
+    exp8_formation_adaptation(rows)
 
     csv_path = os.path.join(RESULTS_DIR, "experiment_summary.csv")
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
@@ -347,7 +426,7 @@ def main() -> None:
         writer.writeheader()
         writer.writerows(rows)
 
-    print(f"\nTamamlandı! 7 grafik ve özet tablo '{RESULTS_DIR}' klasörüne kaydedildi.")
+    print(f"\nTamamlandı! 8 grafik ve özet tablo '{RESULTS_DIR}' klasörüne kaydedildi.")
 
 
 if __name__ == "__main__":
