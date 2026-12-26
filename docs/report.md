@@ -109,7 +109,8 @@ Toplam hız $v_{\max} = 8.0\,\text{m/s}$ ile sınırlanır.
 
 | Metrik | Tanım | Neden seçildi |
 |---|---|---|
-| **Alan kapsama (%)** | Tamamlanan gözlem noktası / toplam gözlem noktası | Görevin asıl amacını doğrudan ölçer |
+| **Görev kapsama (%)** | Tamamlanan gözlem noktası / toplam gözlem noktası (tablolarda "Kapsama") | Gözlem bölgelerinden bilgi toplama hedefini doğrudan ölçer |
+| **Görülen arazi (%)** | Uçuş boyunca en az bir İHA'nın yatayda 10 m'den yakın geçtiği alan / toplam alan | Geniş araziyi tarama başarısını ölçer; bütün gözlem noktalarına ulaşmak, arazinin tamamının görüldüğü anlamına gelmez |
 | **Tam başarı oranı (%)** | 10 tekrardan kaçında görevlerin tamamının bittiği | Ortalamanın gizleyebileceği başarısız koşuları görünür kılar |
 | **Görev süresi (s)** | Son görev tamamlanana kadar geçen süre (üst sınır 87.5 s) | Verimliliği ölçer |
 | **Çarpışma sayısı** | Herhangi iki İHA arası mesafenin $2\,\text{m}$ altına indiği durum sayısı | Güvenlik için mutlak gereksinim |
@@ -172,14 +173,20 @@ Her senaryo 10 farklı rastgele görev yerleşimiyle (seed 0–9) koşturulmuş,
 
 ### 5.2. Deney 2: Formasyon vs. Hızlı Tarama (6 İHA, 12 Görev, Dağıtık)
 
-| Mod | Görev Süresi (s) | Kapsama (%) | Ort. Formasyon Hatası (m) | En Küçük Mesafe (m) |
-|---|---:|---:|---:|---:|
-| Hızlı Tarama | 15.1 ± 1.8 | 100.0 | — | 4.63 |
-| V-Formasyonu | 32.1 ± 5.0 | 100.0 | 0.27 ± 0.04 | 5.89 |
+| Mod | Görev Süresi (s) | Kapsama (%) | Görülen Arazi (%) | Ort. Formasyon Hatası (m) | En Küçük Mesafe (m) |
+|---|---:|---:|---:|---:|---:|
+| Hızlı Tarama | 15.1 ± 1.8 | 100.0 | 51.8 ± 6.2 | — | 4.63 |
+| V-Formasyonu | 32.1 ± 5.0 | 100.0 | 69.1 ± 6.0 | 0.27 ± 0.04 | 5.89 |
 
 ![Formasyon vs Hızlı Tarama](../results/exp2_formation_vs_fast_scan.png)
 
-**Yorum:** Hızlı tarama, görevleri paralel dağıttığı için formasyondan yaklaşık 2.1 kat daha hızlıdır. Formasyon modu ise sürüyü 0.27 m ortalama hatayla sıkı bir V düzeninde tutar ve İHA'lar arası mesafeyi daha düzenli korur (en kötü 5.89 m). Hızlı taramada sürü bilinçli olarak dağıldığı için formasyon hatası anlamlı değildir. Seçim görev önceliğine bağlıdır: hızlı alan tarama mı, yoksa grubun bir arada kalması ve iletişimin korunması mı.
+![Görülen Arazi Haritası](../results/exp2_area_map.png)
+
+**Yorum:** Hızlı tarama, görevleri paralel dağıttığı için formasyondan yaklaşık 2.1 kat daha hızlıdır. Formasyon modu ise sürüyü 0.27 m ortalama hatayla sıkı bir V düzeninde tutar ve İHA'lar arası mesafeyi daha düzenli korur (en kötü 5.89 m). Hızlı taramada sürü bilinçli olarak dağıldığı için formasyon hatası anlamlı değildir.
+
+**Arazi taraması:** İki mod da bütün gözlem noktalarına ulaşır, ancak arazinin farklı oranlarını görür. Hızlı taramada İHA'lar noktalara doğrudan uçar ve arazinin yaklaşık %52'si görülür. V-formasyonunda bütün grup, yaklaşık 35 m genişliğinde bir şerit hâlinde noktaları sırayla gezdiği için bu oran %69'a çıkar. Buna karşılık hızlı tarama birim zamanda daha çok alan görür (saniyede arazinin yaklaşık %3.4'ü, formasyonda %2.2'si). Sonuç, varsayılan sensör yarıçapına duyarlıdır, ancak sıralama değişmez: 5 m için %33 ve %54, 15 m için %67 ve %80.
+
+**Seçim** görev önceliğine bağlıdır: gözlem noktalarına en kısa sürede ulaşmak için hızlı tarama, tek geçişte daha geniş alan görmek ve grubu bir arada tutmak için formasyon.
 
 ### 5.3. Deney 3: Merkezi vs. Dağıtık Mimari (6 İHA, 12 Görev)
 
@@ -284,8 +291,8 @@ Deney 5 ile birlikte okunduğunda sonuç tutarlıdır: hem formasyon hem görev 
 
 **Yorum:**
 
-- **İHA eklemek formasyonu hızlandırmaz.** Görev süresi 4, 6 ve 10 İHA'da yaklaşık 32–33 s'dir; çünkü bütün grup görevleri sırayla birlikte ziyaret eder. Deney 1'deki hızlı taramada ise İHA sayısı arttıkça süre kısalır. Formasyon ile hızlı tarama arasındaki temel fark budur.
-- **Büyük formasyonda hata artar (0.13 → 1.07 m).** 10 İHA'lı V yaklaşık 70 m genişliğindedir ve 100 m'lik alanın kenarına yakın görevlerde sınıra dayanır. Kayıtlara göre formasyon kurulduktan sonra hata, bir İHA sınırdayken ortalama 1.37 m, diğer anlarda 0.03 m'dir. Yani hatanın kaynağı kontrol yasası değil, formasyonun alana sığmamasıdır.
+- **İHA eklemek formasyonu hızlandırmaz.** Görev süresi 4, 6 ve 10 İHA'da yaklaşık 32–33 s'dir; çünkü bütün grup görevleri sırayla birlikte ziyaret eder. Deney 1'deki hızlı taramada ise İHA sayısı arttıkça süre kısalır. Formasyon ile hızlı tarama arasındaki temel fark budur. Buna karşılık büyük formasyon aynı sürede daha geniş bir şerit tarar: görülen arazi 4, 6 ve 10 İHA'da sırasıyla %62, %69 ve %77'dir.
+- **Büyük formasyonda hata artar (0.13 → 1.07 m).** 10 İHA'lı V yaklaşık 63 m genişliğindedir ve 100 m'lik alanın kenarına yakın görevlerde sınıra dayanır. Kayıtlara göre formasyon kurulduktan sonra hata, bir İHA sınırdayken ortalama 1.37 m, diğer anlarda 0.03 m'dir. Yani hatanın kaynağı kontrol yasası değil, formasyonun alana sığmamasıdır.
 - **İHA kaybında formasyon toparlanır.** Lider kaybında hata anlık olarak 4.1 m'ye çıkar ve ortalama 1.4 s'de (en uzun 2.25 s) 0.5 m'nin altına iner. İkinci kayıpta bu süre ortalama 1.5 s'dir. Bütün koşularda görevler tamamlanmış ve çarpışma yaşanmamıştır.
 
 **Kısıt:** Formasyon modunda kayıp anında bilinir ve yeni yerler bütün aktif İHA'ların konumu kullanılarak dağıtılır. Bu nedenle ölçülen süre yalnızca yeniden dizilme süresidir, arızanın fark edilme süresini içermez. Görev paylaşımında ise arıza, $T_{\text{stale}}$ zaman aşımıyla fark edilir (Deney 4).
@@ -319,6 +326,7 @@ Deney 5 ile birlikte okunduğunda sonuç tutarlıdır: hem formasyon hem görev 
 - Formasyonun yönü sabittir: V, uçuş yönüne göre dönmez, yönünü koruyarak ilerler.
 - Ortamda bina veya dağ gibi 3B engeller yoktur. Alt grup kopması fiziksel bir engelle değil, iki grup arasındaki bağlantıların kaldırılmasıyla modellenir.
 - Formasyon modu tam dağıtık değildir. Grubun sonraki hedefi, lidere en yakın tamamlanmamış görev olarak ortak listeden seçilir; formasyon yerleri de bütün aktif İHA'ların konumu kullanılarak dağıtılır. Bu modda CBBA çalışmaz.
+- Görülen arazi, her İHA'nın yerdeki 10 m yarıçaplı daireyi gördüğü varsayılarak hesaplanır; uçuş yüksekliği ve kamera açısı dikkate alınmaz. Sürü araziyi baştan sona taramak için rota planlamaz, gözlem noktaları arasında uçarken geçtiği yerleri görür.
 - Mesaj sayısı üç bileşenden oluşur: menzildeki her İHA çifti için adım başına bir konum mesajı (paket kaybolsa da sayılır), dağıtık mimaride alınan her CBBA tablosu ve merkezi mimaride merkeze bağlı her İHA için bir telemetri ile bir komut. Mesaj boyutu ve bant genişliği modellenmemiştir.
 - Merkezi mimaride koordinatör bir İHA'dır; sabit bir yer istasyonu senaryosu ayrıca incelenmemiştir.
 
@@ -332,11 +340,13 @@ Geliştirilen 3B çoklu İHA simülasyonunda dağıtık CBBA görev paylaşımı
 - Lider arızasında dağıtık mimari görevlerin tamamını bitirirken merkezi mimari %65'te kalmıştır.
 - Dağıtık mimari bu dayanıklılığı daha yüksek iletişim yükü ve kopma durumunda iş tekrarı karşılığında sağlamaktadır. 20 İHA'da görevi yaklaşık %13 daha hızlı bitirmiş, ancak 2.3 kat daha fazla mesaj üretmiştir.
 - V-formasyonu 4–10 İHA'ya uyum sağlamış, İHA kaybından sonra ortalama 1.5 s içinde yeniden kurulmuştur.
+- Hızlı tarama gözlem noktalarına 2.1 kat daha çabuk ulaşmış, V-formasyonu ise arazinin daha büyük bölümünü görmüştür (%52'ye karşı %69).
 - Paket kaybı ve kısa menzil hem formasyonu hem görev paylaşımını az etkilerken, gecikme sistemin en zayıf noktası olarak öne çıkmıştır: formasyonda görev süresini 2.5 katına çıkarmış, görev paylaşımında ise iş tekrarına ve güvenlik payının daralmasına yol açmıştır.
 
 Gelecek çalışmalar:
 - Gecikmeye karşı komşu konumlarının hız bilgisiyle ileri tahmini
 - Büyük sürüler için komşu sayısını sınırlayan iletişim politikası
+- Arazinin tamamını görmeyi hedefleyen bir tarama rotası planlayıcısı (ör. şeritler hâlinde tarama)
 - Birden fazla görevli tam CBBA
 - `gym-pybullet-drones` ile 6 serbestlik dereceli dinamik doğrulama
 

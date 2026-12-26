@@ -7,6 +7,7 @@ Böylece sonuçların tek bir şanslı/şanssız senaryoya bağlı olmadığı g
 
 Çıktılar:
   results/exp1_scalability.png ... results/exp8_formation_adaptation.png
+  results/exp2_area_map.png       (iki modun gördüğü arazi, örnek senaryo)
   results/experiment_summary.csv  (her senaryo için ortalama ve sapma)
 """
 from __future__ import annotations
@@ -31,10 +32,14 @@ os.makedirs(RESULTS_DIR, exist_ok=True)
 
 SEEDS = list(range(10))  # her senaryo için 10 farklı rastgele görev yerleşimi
 
+# Görülen arazi ölçümü: her İHA'nın yerdeki bu yarıçaplı daireyi gördüğü varsayılır
+SENSOR_RADIUS_M = 10.0
+
 # CSV'ye yazılacak metrikler (ortalama + standart sapma)
 METRICS = [
     "time_s",
     "coverage_pct",
+    "area_seen_pct",
     "completed_tasks",
     "active_uavs",
     "min_dist_m",
@@ -46,9 +51,37 @@ METRICS = [
 ]
 
 
+def run_with_area(cfg: SimConfig) -> tuple[dict, np.ndarray]:
+    """
+    Simülasyonu çalıştırır ve arazinin ne kadarının görüldüğünü ölçer.
+
+    Arazi 1x1 m karelere bölünür; her kare için bir İHA'nın o kareye uçuş boyunca
+    en çok ne kadar yaklaştığı (yatay mesafe) tutulur. SENSOR_RADIUS_M içinde kalan
+    kareler "görülmüş" sayılır. Yalnızca ölçüm yapar, sürünün davranışını etkilemez.
+    """
+    sim = SwarmSimulator(cfg)
+    x, y = np.meshgrid(np.arange(0.5, cfg.arena_bounds[0]), np.arange(0.5, cfg.arena_bounds[1]))
+    closest_sq = np.full(x.shape, np.inf)
+    while True:
+        for u in sim.uavs:
+            if u.active:
+                np.minimum(closest_sq, (x - u.position[0]) ** 2 + (y - u.position[1]) ** 2, out=closest_sq)
+        if sim.done:
+            break
+        sim.step()
+    closest = np.sqrt(closest_sq)
+    summary = sim.get_summary()
+    summary["area_seen_pct"] = seen_pct(closest, SENSOR_RADIUS_M)
+    return summary, closest
+
+
+def seen_pct(closest: np.ndarray, radius: float) -> float:
+    return 100.0 * float((closest <= radius).mean())
+
+
 def run_case(label: str, cfg: SimConfig, rows: list[dict]) -> dict:
     """Aynı ayarlarla senaryoyu her seed için çalıştırır, ortalama ve sapmayı döndürür."""
-    runs = [SwarmSimulator(replace(cfg, seed=sd)).run_headless() for sd in SEEDS]
+    runs = [run_with_area(replace(cfg, seed=sd))[0] for sd in SEEDS]
 
     stats: dict = {"experiment": label, "n_runs": len(runs)}
     for m in METRICS:
@@ -135,24 +168,61 @@ def exp1_scalability(rows: list[dict]) -> None:
 
 def exp2_formation_vs_fast_scan(rows: list[dict]) -> None:
     modes = [("fast_scan", "Hızlı Tarama"), ("formation", "V-Formasyonu")]
-    stats = [
-        run_case(
-            f"Exp2_Mode_{mode_key}",
-            SimConfig(num_uavs=6, num_tasks=12, architecture="distributed",
-                      mode=mode_key, failure_events=()),
-            rows,
-        )
+    configs = [
+        SimConfig(num_uavs=6, num_tasks=12, architecture="distributed",
+                  mode=mode_key, failure_events=())
         for mode_key, _ in modes
     ]
+    stats = [run_case(f"Exp2_Mode_{cfg.mode}", cfg, rows) for cfg in configs]
+
+    # Görülen arazi, varsayılan sensör yarıçapına ne kadar bağlı?
+    for cfg, (_, name) in zip(configs, modes):
+        maps = [run_with_area(replace(cfg, seed=sd))[1] for sd in SEEDS]
+        text = ", ".join(
+            f"{r:g} m: %{np.mean([seen_pct(m, r) for m in maps]):.0f}" for r in (5.0, 10.0, 15.0)
+        )
+        print(f"     {name} - sensör yarıçapına göre görülen arazi: {text}")
 
     labels = [m[1] for m in modes]
     colors = ["steelblue", "seagreen"]
-    fig, axes = plt.subplots(1, 3, figsize=(13, 4.2))
+    fig, axes = plt.subplots(1, 4, figsize=(16, 4.2))
     bar_with_error(axes[0], labels, stats, "time_s", colors, "Görev Süresi (s)")
-    bar_with_error(axes[1], labels, stats, "coverage_pct", colors, "Alan Kapsama Oranı (%)", ylim=(0, 110))
-    bar_with_error(axes[2], labels, stats, "avg_formation_error_m", colors, "Ort. Formasyon Hatası (m)")
+    bar_with_error(axes[1], labels, stats, "coverage_pct", colors, "Görev Kapsama (%)", ylim=(0, 110))
+    bar_with_error(axes[2], labels, stats, "area_seen_pct", colors,
+                   f"Görülen Arazi (%), sensör {SENSOR_RADIUS_M:g} m", ylim=(0, 110))
+    # Hızlı taramada sürü bilerek dağıldığı için formasyon hatası tanımsızdır
+    axes[3].bar(labels, [0.0, stats[1]["avg_formation_error_m"]],
+                yerr=[0.0, stats[1]["avg_formation_error_m_std"]], capsize=5, color=colors,
+                error_kw={"elinewidth": 1.2, "ecolor": "black", "alpha": 0.7})
+    axes[3].text(0, 0.01, "tanımsız", ha="center", va="bottom", fontsize=9, color="gray")
+    axes[3].set_title("Ort. Formasyon Hatası (m)", fontsize=10)
+    axes[3].grid(True, axis="y", alpha=0.3)
     footnote(fig)
     plt.savefig(os.path.join(RESULTS_DIR, "exp2_formation_vs_fast_scan.png"), dpi=150)
+    plt.close()
+
+    plot_area_map(configs, labels)
+
+
+def plot_area_map(configs: list[SimConfig], labels: list[str], seed: int = 0) -> None:
+    """Tek bir senaryoda iki modun arazinin hangi kısmını gördüğünü yan yana çizer."""
+    fig, axes = plt.subplots(1, 2, figsize=(11, 5.4), sharey=True)
+    for ax, cfg, label in zip(axes, configs, labels):
+        cfg = replace(cfg, seed=seed)
+        summary, closest = run_with_area(cfg)
+        ax.imshow(closest <= SENSOR_RADIUS_M, origin="lower", cmap="Greens", vmin=0, vmax=2,
+                  extent=(0, cfg.arena_bounds[0], 0, cfg.arena_bounds[1]))
+        points = np.array([t.position for t in SwarmSimulator(cfg).tasks])
+        ax.scatter(points[:, 0], points[:, 1], marker="^", s=55, color="darkgreen", label="Gözlem noktası")
+        ax.set_title(f"{label}: görülen arazi %{summary['area_seen_pct']:.0f}, süre {summary['time_s']:.1f} s",
+                     fontsize=10)
+        ax.set_xlabel("X (m)")
+    axes[0].set_ylabel("Y (m)")
+    axes[1].legend(loc="upper right", fontsize=8)
+    fig.suptitle(f"Görülen Arazi (yeşil), sensör yarıçapı {SENSOR_RADIUS_M:g} m, tek senaryo (seed {seed})",
+                 fontsize=11)
+    fig.tight_layout()
+    plt.savefig(os.path.join(RESULTS_DIR, "exp2_area_map.png"), dpi=150)
     plt.close()
 
 
@@ -177,7 +247,7 @@ def exp3_centralized_vs_distributed(rows: list[dict]) -> None:
     colors = ["#4c72b0", "#55a868", "#c44e52", "#55a868"]
     fig, axes = plt.subplots(1, 3, figsize=(16, 4.6))
     bar_with_error(axes[0], labels, stats, "coverage_pct", colors,
-                   "Hata Toleransı: Kapsama (%)", ylim=(0, 110), ylabel="Kapsama (%)")
+                   "Hata Toleransı: Görev Kapsama (%)", ylim=(0, 110), ylabel="Görev Kapsama (%)")
     bar_with_error(axes[1], labels, stats, "time_s", colors,
                    "Görev Süresi (s)", ylabel="Süre (s)")
     bar_with_error(axes[2], labels, stats, "messages", colors,
@@ -240,7 +310,7 @@ def exp5_comm_degradation(rows: list[dict]) -> None:
                    "Ort. Formasyon Hatası (m)", ylabel="Formasyon Hatası (m)")
     bar_with_error(axes[1], labels, stats, "time_s", "darkkhaki", "Görev Süresi (s)", ylabel="Süre (s)")
     bar_with_error(axes[2], labels, stats, "coverage_pct", "slateblue",
-                   "Alan Kapsama Oranı (%)", ylim=(0, 110))
+                   "Görev Kapsama (%)", ylim=(0, 110))
     for ax in axes:
         ax.tick_params(axis="x", labelsize=8)
     fig.suptitle("İletişim Bozulması (Formasyon Modu, Dağıtık)", fontsize=11)
@@ -426,7 +496,7 @@ def main() -> None:
         writer.writeheader()
         writer.writerows(rows)
 
-    print(f"\nTamamlandı! 8 grafik ve özet tablo '{RESULTS_DIR}' klasörüne kaydedildi.")
+    print(f"\nTamamlandı! 9 grafik ve özet tablo '{RESULTS_DIR}' klasörüne kaydedildi.")
 
 
 if __name__ == "__main__":
