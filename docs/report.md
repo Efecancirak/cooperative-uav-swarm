@@ -38,7 +38,9 @@ flowchart LR
 | `src/task_allocation.py` | Merkezi atama ve dağıtık CBBA; her İHA için yerel bilgi tablosu |
 | `src/formation.py` | Formasyon ofsetleri, Macar algoritmasıyla yer ataması, consensus + APF kontrol yasası |
 | `src/simulator.py` | Simülasyon döngüsü, arıza/kopma olayları, metrikler |
-| `simulation/run.py` | Canlı 3B animasyon |
+| `simulation/ui.py` | Düğmeli arayüz: hazır senaryolar, uçuş sırasında İHA düşürme ve iletişimi koparma |
+| `simulation/run.py` | Komut satırından canlı 3B animasyon |
+| `simulation/view.py` | Arayüz ile `run.py`'nin ortak 3B çizimi ve uyarı yazıları |
 | `simulation/experiments.py` | 8 deneyin her birini 10 tekrarla otomatik koşturma, grafik ve CSV üretimi |
 
 ---

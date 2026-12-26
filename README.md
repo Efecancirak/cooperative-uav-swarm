@@ -56,6 +56,7 @@ Algılama/Durum (uav.py) → İletişim (communication.py) → Görev Dağıtım
 git clone https://github.com/Efecancirak/cooperative-uav-swarm.git
 cd cooperative-uav-swarm
 pip install -r requirements.txt
+python simulation/ui.py                             # Düğmeli arayüz: hazır senaryolar, uçuş sırasında İHA düşürme, iletişimi koparma
 python simulation/run.py                             # Canlı 3B simülasyon (lider arızası senaryosu dahil)
 python simulation/run.py --partition                 # Alt grup kopması: kopan bağlantılar kırmızı çizilir
 python simulation/run.py --partition --centralized   # Aynı kopma, merkezi mimaride
@@ -112,7 +113,7 @@ Metrikler: görev kapsama oranı (ulaşılan gözlem noktaları), görülen araz
 | 2026-12-21 | Gerçek dağıtık CBBA (yerel bilgi tablosu, komşu mesajlaşması, zaman aşımıyla arıza tespiti); Macar algoritmasıyla formasyon yer ataması (çarpışma 0); alt grup kopması senaryosu (Deney 6); merkezi mimaride menzil kısıtı; tüm deneyler 10 tekrarla; rapor güncellendi | Gecikme formasyonu belirgin şekilde yavaşlatıyor | CV'lerin eklenmesi ve sunum hazırlığı |
 | 2026-12-22 | Deney 7: iletişim bozulmasının CBBA görev paylaşımına etkisi ölçüldü | Gecikme görev paylaşımında iş tekrarına yol açıyor (20.5 boşa ziyaret) | Rapor düzeltmeleri, kod temizliği, sunum hazırlığı |
 | 2026-12-24 | Deney 1'e merkezi mimari eklendi; Deney 8: formasyonun İHA sayısına ve İHA kaybına uyumu ölçüldü; canlı simülasyonda iletişim kopması görselleştirildi; 3B simülasyon ekran görüntüleri `README.md` dosyasına eklendi | 10 İHA'lı V, alan sınırında bozuluyor (1.07 m hata) | Rapor düzeltmeleri, CV'lerin eklenmesi ve sunum hazırlığı |
-| 2026-12-26 | Raporda gecikme yorumu ve model kısıtları düzeltildi; görsel açıklamaları düzeltildi; kullanılmayan kod temizlendi (deney sonuçları değişmedi); Deney 2'ye arazi taraması ölçümü eklendi | Kod, deneyler ve rapor tamam | CV'lerin eklenmesi ve sunum hazırlığı |
+| 2026-12-26 | Raporda gecikme yorumu ve model kısıtları düzeltildi; görsel açıklamaları düzeltildi; kullanılmayan kod temizlendi (deney sonuçları değişmedi); Deney 2'ye arazi taraması ölçümü eklendi; sunum için düğmeli arayüz (`simulation/ui.py`) yazıldı | Kod, deneyler ve rapor tamam | CV'lerin eklenmesi ve sunum hazırlığı |
 
 ## 11. Kaynaklar
 
@@ -128,7 +129,7 @@ Metrikler: görev kapsama oranı (ulaşılan gözlem noktaları), görülen araz
 ```
 README.md        Proje tanıtımı, simülasyon görselleri ve takip
 src/             Kaynak kodlar (uav, communication, task_allocation, formation, simulator)
-simulation/      Çalışan 3B simülasyon (run.py) ve otomatik deneyler (experiments.py)
+simulation/      Düğmeli arayüz (ui.py), komut satırı simülasyonu (run.py), 3B çizim (view.py) ve otomatik deneyler (experiments.py)
 docs/            Proje raporu ve mimari diyagram (report.md)
 results/         8 deneyin grafikleri (.png) ve özet tablo (experiment_summary.csv)
 cv/              Tüm grup üyelerinin CV'leri
