@@ -10,7 +10,7 @@ Bu dosya, **Proje 21: Dağıtık Görev Dağıtımı ve Formasyon Kontrolü ile 
 | 2 | Olfati-Saber & Murray (2004) | Anahtarlamalı topoloji ve zaman gecikmesi kararlılığı | `src/communication.py`, Deney 5, Rapor Böl. 6 |
 | 3 | Jadbabaie, Lin & Morse (2003) | Dinamik/kopmalı ağlarda en yakın komşu yakınsaması | `src/communication.py`, `src/formation.py`, Rapor Böl. 6 |
 | 4 | Choi, Brunet & How (2009) | Dağıtık görev paylaşımı (CBAA / CBBA) | `src/task_allocation.py`, Deney 3, 4, 6 ve 7 |
-| 5 | Kuhn (1955) | Macar (Hungarian) atama algoritması ($O(N^3)$) | `src/formation.py` (`_hungarian`, `assign_formation_slots`) |
+| 5 | Kuhn (1955) | Macar (Hungarian) atama algoritması | `src/formation.py` (`_hungarian`, `assign_formation_slots`) |
 | 6 | Reynolds (1987) | Boids sürü modeli ve yerel ayrılma kuralı | `src/formation.py` (APF çarpışma önleme, $\mathbf{v}_{i,\text{sep}}$) |
 
 ---
@@ -31,7 +31,7 @@ Bu dosya, **Proje 21: Dağıtık Görev Dağıtımı ve Formasyon Kontrolü ile 
 **Yayın:** IEEE Transactions on Automatic Control, 49(9), 1520–1533.
 
 - **Özet:** Zamanla değişen (anahtarlamalı) topolojiler ve iletişim gecikmesi ($\tau$) altındaki konsensüs algoritmalarının kararlılığını inceler. Yönsüz grafiklerde tüm bağlantılarda eşit gecikme varsayımıyla kararlılık için $\tau < \pi / (2\lambda_{\max})$ üst sınırını türetir.
-- **Projeye Katkısı:** `src/communication.py` içindeki gecikmeli durum geçmişi (`delay_steps`) mekanizmasına ve Deney 5'te gözlemlenen 2 saniyelik gecikme kaynaklı yavaşlama/salınım davranışının teorik açıklamasına kaynaklık eder.
+- **Projeye Katkısı:** `src/communication.py` içindeki gecikmeli durum geçmişi (`delay_steps`) mekanizmasına ve gecikmenin teorik tartışmasına (Rapor Böl. 6) kaynaklık eder. Projede İHA kendi konumunu anlık bildiği için bu sınır doğrudan uygulanamaz; Deney 5'te 2 saniyelik gecikme salınıma değil, sürünün yavaşlamasına yol açmıştır.
 
 ---
 
@@ -57,7 +57,7 @@ Bu dosya, **Proje 21: Dağıtık Görev Dağıtımı ve Formasyon Kontrolü ile 
 **Başlık:** *The Hungarian Method for the Assignment Problem*  
 **Yayın:** Naval Research Logistics Quarterly, 2(1–2), 83–97.
 
-- **Özet:** $N \times N$ maliyet matrisinde toplam maliyeti en küçükleyen birebir atamayı polinom zamanda ($O(N^3)$) çözen Macar (*Hungarian*) algoritmasını ortaya koyar.
+- **Özet:** $N \times N$ maliyet matrisinde toplam maliyeti en küçükleyen birebir atamayı bulan Macar (*Hungarian*) algoritmasını ortaya koyar. Projede algoritmanın sonradan geliştirilen $O(N^3)$ sürümü kullanılmıştır.
 - **Projeye Katkısı:** `src/formation.py` içinde harici kütüphane gerektirmeden saf Python/NumPy ile uygulanan `_hungarian` ve `assign_formation_slots` fonksiyonlarının temelidir. Toplam kareli mesafeyi minimize ederek İHA'ların formasyona geçişte çapraz rota çakışması yaşamasını ve çarpışmaları sıfırlamıştır.
 
 ---

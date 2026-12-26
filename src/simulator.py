@@ -158,7 +158,7 @@ class SwarmSimulator:
         for u in self.uavs:
             tid = u.assigned_task_id
             if u.active and tid in self.task_map and self.task_map[tid].completed:
-                if float(np.linalg.norm(u.position - self.task_map[tid].position)) <= 4.5:
+                if float(np.linalg.norm(u.position - self.task_map[tid].position)) <= self.allocator.capture_radius:
                     if (u.uav_id, tid) not in self._redundant_pairs:
                         self._redundant_pairs.add((u.uav_id, tid))
                         self.redundant_visits += 1

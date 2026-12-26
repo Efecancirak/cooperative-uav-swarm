@@ -66,15 +66,6 @@ class TaskAllocator:
     def _kb(self, uav_id: int) -> AgentKnowledge:
         return self.knowledge.setdefault(uav_id, AgentKnowledge())
 
-    def release_failed_tasks(self, uavs: list[UAV]) -> list[int]:
-        active_ids = {u.uav_id for u in uavs if u.active}
-        released: list[int] = []
-        for t in self.tasks:
-            if not t.completed and t.assigned_to is not None and t.assigned_to not in active_ids:
-                t.assigned_to = None
-                released.append(t.task_id)
-        return released
-
     def update_completions(
         self,
         uavs: list[UAV],

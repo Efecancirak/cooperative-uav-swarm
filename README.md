@@ -53,7 +53,7 @@ Algılama/Durum (uav.py) → İletişim (communication.py) → Görev Dağıtım
 ## 7. Kurulum ve Çalıştırma
 
 ```bash
-git clone [https://github.com/Efecancirak/cooperative-uav-swarm.git](https://github.com/Efecancirak/cooperative-uav-swarm.git)
+git clone https://github.com/Efecancirak/cooperative-uav-swarm.git
 cd cooperative-uav-swarm
 pip install -r requirements.txt
 python simulation/run.py                             # Canlı 3B simülasyon (lider arızası senaryosu dahil)
@@ -70,19 +70,19 @@ python simulation/experiments.py                     # 8 deneyi 10'ar tekrarla �
 | Dağıtık Mimari — Lider Arızası (Kesintisiz Devam) | Merkezi Mimari — Lider Arızası (Tek Hata Noktası) |
 | :---: | :---: |
 | ![Dağıtık Mimari Lider Arızası](assets/sim_distributed_fault.png) | ![Merkezi Mimari Lider Arızası](assets/sim_centralized_fail.png) |
-| U0 devre dışı kalınca U1 liderliği devralır; görev paylaşımı ve tarama kesintisiz sürer (`0` çarpışma). | Koordinatör U0 düşünce yeni görev atanamaz; 44. saniyede %75 kapsamada kilitlenir. |
+| U0 devre dışı kalınca U1 liderliği devralır; görev paylaşımı ve tarama kesintisiz sürer (`0` çarpışma). | Koordinatör U0 düşünce yeni görev atanamaz; kapsama 13.5. saniyede %75'te takılır ve bir daha artmaz (görüntü 44. saniyeden). |
 
 | Alt Grup İletişim Kopması (`--partition`) | Çizgi Formasyonu (6 İHA) |
 | :---: | :---: |
 | ![Alt Grup Kopması](assets/sim_partition.png) | ![Çizgi Formasyonu](assets/sim_line_formation.png) |
-| U3–U5 kopunca kesilen bağlantılar kırmızı, kopuk alt grup mor gösterilir; iki grup yerel olarak taramayı sürdürür. | 6 İHA'nın `0.0 m` formasyon hatası ve `0` çarpışmayla senkronize çizgi uçuşu. |
+| U3–U5 kopunca kesilen bağlantılar kırmızı, kopuk alt grup mor gösterilir; iki grup yerel olarak taramayı sürdürür. | 6 İHA'nın çizgi düzeninde uçuşu (görüntü anında formasyon hatası `0.0 m`, `0` çarpışma). |
 
 ### Formasyon Kontrolü (`formation`)
 
 | V-Formasyonu (10 İHA) | Daire Formasyonu (12 İHA) |
 | :---: | :---: |
 | ![V-Formasyonu](assets/sim_v_formation.png) | ![Daire Formasyonu](assets/sim_circle_formation.png) |
-| 10 İHA'nın Macar algoritmasıyla yer atanmış V düzeni (`0.24 m` formasyon hatası, `0` çarpışma). | 12 İHA'nın `0.0 m` formasyon hatası ve tam bağlı komşuluk grafiğiyle senkronize dönüşü. |
+| 10 İHA'nın Macar algoritmasıyla yer atanmış V düzeni (görüntü anında formasyon hatası `0.24 m`; Deney 8'de uçuş boyunca ortalama `1.07 m`). | 12 İHA'nın daire düzenini koruyarak ilerleyişi (görüntü anında formasyon hatası `0.0 m`, tam bağlı iletişim grafiği). |
 
 ## 9. Testler, Deneyler ve Metrikler
 
@@ -112,6 +112,7 @@ Metrikler: alan kapsama oranı, tam başarı oranı, görev süresi, formasyon h
 | 2026-12-21 | Gerçek dağıtık CBBA (yerel bilgi tablosu, komşu mesajlaşması, zaman aşımıyla arıza tespiti); Macar algoritmasıyla formasyon yer ataması (çarpışma 0); alt grup kopması senaryosu (Deney 6); merkezi mimaride menzil kısıtı; tüm deneyler 10 tekrarla; rapor güncellendi | Gecikme formasyonu belirgin şekilde yavaşlatıyor | CV'lerin eklenmesi ve sunum hazırlığı |
 | 2026-12-22 | Deney 7: iletişim bozulmasının CBBA görev paylaşımına etkisi ölçüldü | Gecikme görev paylaşımında iş tekrarına yol açıyor (20.5 boşa ziyaret) | Rapor düzeltmeleri, kod temizliği, sunum hazırlığı |
 | 2026-12-24 | Deney 1'e merkezi mimari eklendi; Deney 8: formasyonun İHA sayısına ve İHA kaybına uyumu ölçüldü; canlı simülasyonda iletişim kopması görselleştirildi; 3B simülasyon ekran görüntüleri `README.md` dosyasına eklendi | 10 İHA'lı V, alan sınırında bozuluyor (1.07 m hata) | Rapor düzeltmeleri, CV'lerin eklenmesi ve sunum hazırlığı |
+| 2026-12-26 | Raporda gecikme yorumu ve model kısıtları düzeltildi; görsel açıklamaları düzeltildi; kullanılmayan kod temizlendi (deney sonuçları değişmedi) | Kod, deneyler ve rapor tamam | CV'lerin eklenmesi ve sunum hazırlığı |
 
 ## 11. Kaynaklar
 
